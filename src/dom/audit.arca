@@ -1,0 +1,90 @@
+/// Pure-Arca Layout & Asset Auditor (`arcamotion check [--json]`).
+
+import { List } from "std/list"
+import { eq, is_empty, to_string } from "std/string"
+import { Document, DomNode } from "@/dom/html"
+import { ComputedStyle } from "@/dom/style"
+import { LayoutBox } from "@/dom/layout"
+
+export struct AuditIssue {
+    severity: string, // "error" | "warn"
+    code: string,
+    node_desc: string,
+    message: string
+}
+
+fn describe_node(nd: DomNode) -> string {
+    let mut d = "<" + nd.tag
+    if !is_empty(nd.dom_id) { d = d + "#" + nd.dom_id }
+    if !is_empty(nd.classes) { d = d + "." + nd.classes }
+    return d + ">"
+}
+
+export fn audit_layout(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, vw: f64, vh: f64) -> List<AuditIssue> {
+    let issues = List<AuditIssue>.new()
+    let n = doc.nodes.len()
+    let mut i: i64 = 1
+    while i < n {
+        let nd = doc.nodes.get(i)
+        let st = styles.get(i)
+        let bx = boxes.get(i)
+        if !nd.is_text && !eq(st.display, "none") && !eq(nd.tag, "html") && !eq(nd.tag, "body") {
+            // Check off-canvas elements
+            if bx.w > 0.0 && bx.h > 0.0 {
+                if bx.x + bx.w < 0.0 || bx.x > vw || bx.y + bx.h < 0.0 || bx.y > vh {
+                    issues.push(AuditIssue {
+                        severity: "warn",
+                        code: "OFF_CANVAS",
+                        node_desc: describe_node(nd),
+                        message: "Element lies completely outside the " + to_string(to_i64(vw)) + "x" + to_string(to_i64(vh)) + " viewport"
+                    })
+                }
+            }
+            // Check missing image handles
+            if eq(nd.tag, "img") && !is_empty(nd.src) && nd.img_handle <= 0 {
+                issues.push(AuditIssue {
+                    severity: "error",
+                    code: "MISSING_IMAGE",
+                    node_desc: describe_node(nd),
+                    message: "Image failed to load: " + nd.src
+                })
+            }
+        }
+        i = i + 1
+    }
+    return issues
+}
+
+export fn print_audit(issues: List<AuditIssue>, as_json: bool) -> bool needs { Stdio } {
+    let n = issues.len()
+    let mut errs: i64 = 0
+    let mut i: i64 = 0
+    while i < n {
+        if eq(issues.get(i).severity, "error") { errs = errs + 1 }
+        i = i + 1
+    }
+    if as_json {
+        let mut s = "{\"ok\":" + (if errs == 0 { "true" } else { "false" }) + ",\"issue_count\":" + to_string(n) + ",\"issues\":["
+        i = 0
+        while i < n {
+            let it = issues.get(i)
+            if i > 0 { s = s + "," }
+            s = s + "{\"severity\":\"" + it.severity + "\",\"code\":\"" + it.code + "\",\"node\":\"" + it.node_desc + "\",\"message\":\"" + it.message + "\"}"
+            i = i + 1
+        }
+        s = s + "]}"
+        println(s)
+    } else {
+        if n == 0 {
+            println("check: OK (0 layout or asset issues)")
+        } else {
+            i = 0
+            while i < n {
+                let it = issues.get(i)
+                println("[" + it.severity + "] " + it.code + " " + it.node_desc + ": " + it.message)
+                i = i + 1
+            }
+        }
+    }
+    return errs == 0
+}

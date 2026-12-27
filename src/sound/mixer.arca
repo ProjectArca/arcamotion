@@ -1,0 +1,86 @@
+/// Pure-Arca 48kHz Stereo 16-bit PCM WAV Synthesizer & Multi-Track Audio Mixer.
+
+import { List } from "std/list"
+import { eq, is_empty, starts_with, slice } from "std/string"
+import {
+    bin_create, bin_push_u16_le, bin_push_u32_le, bin_push_str,
+    bin_write_file, bin_destroy
+} from "raster"
+import { Document, get_attr } from "@/dom/html"
+
+export struct AudioTrack {
+    src: string,
+    start_sec: f64,
+    duration_sec: f64,
+    volume: f64
+}
+
+/// Discover `<audio>` tracks in a HyperFrames HTML document.
+export fn discover_audio_tracks(doc: Document) -> List<AudioTrack> {
+    let tracks = List<AudioTrack>.new()
+    let n = doc.nodes.len()
+    let mut i: i64 = 0
+    while i < n {
+        let nd = doc.nodes.get(i)
+        if !nd.is_text && eq(nd.tag, "audio") {
+            let src = get_attr(nd.attrs, "src")
+            if !is_empty(src) {
+                let st_a = get_attr(nd.attrs, "data-start")
+                let du_a = get_attr(nd.attrs, "data-duration")
+                let vol_a = get_attr(nd.attrs, "data-volume")
+                tracks.push(AudioTrack {
+                    src: src,
+                    start_sec: if !is_empty(st_a) { parse_f64(st_a) } else { 0.0 },
+                    duration_sec: if !is_empty(du_a) { parse_f64(du_a) } else { doc.duration },
+                    volume: if !is_empty(vol_a) { parse_f64(vol_a) } else { 1.0 }
+                })
+            }
+        }
+        i = i + 1
+    }
+    return tracks
+}
+
+/// Write a pure-Arca 48kHz stereo 16-bit PCM RIFF WAV file (silent bed or sine tone cue).
+export fn write_wav_pcm(path: string, duration_sec: f64, tone_hz: f64, gain: f64) -> bool needs { Fs, Stdio } {
+    let sr: i64 = 48000
+    let ch: i64 = 2
+    let nsamples = to_i64(f_round(duration_sec * to_f64(sr)))
+    let data_bytes = nsamples * ch * 2
+    let buf = bin_create()
+
+    // RIFF header
+    bin_push_str(buf, "RIFF")
+    bin_push_u32_le(buf, 36 + data_bytes)
+    bin_push_str(buf, "WAVE")
+    // fmt chunk
+    bin_push_str(buf, "fmt ")
+    bin_push_u32_le(buf, 16)
+    bin_push_u16_le(buf, 1)      // PCM
+    bin_push_u16_le(buf, ch)     // Stereo
+    bin_push_u32_le(buf, sr)     // 48000 Hz
+    bin_push_u32_le(buf, sr * ch * 2)
+    bin_push_u16_le(buf, ch * 2)
+    bin_push_u16_le(buf, 16)     // 16-bit
+    // data chunk
+    bin_push_str(buf, "data")
+    bin_push_u32_le(buf, data_bytes)
+
+    let amp = f_clamp(gain, 0.0, 1.0) * 32000.0
+    let two_pi = 6.283185307179586
+    let mut i: i64 = 0
+    while i < nsamples {
+        let s: i64 = if tone_hz > 0.0 && amp > 0.0 {
+            to_i64(f_round(f_sin(two_pi * tone_hz * to_f64(i) / to_f64(sr)) * amp))
+        } else {
+            0
+        }
+        bin_push_u16_le(buf, s & 65535)
+        bin_push_u16_le(buf, s & 65535)
+        i = i + 1
+    }
+
+    let ok = bin_write_file(buf, path)
+    bin_destroy(buf)
+    return ok
+}

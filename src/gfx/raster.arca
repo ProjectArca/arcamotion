@@ -1,0 +1,107 @@
+/// Executes a pure-Arca `Scene` display list onto a `pkg/raster` ARM64 NEON `PixelBuf`.
+
+import { List } from "std/list"
+import {
+    reset_state, clear, fill_rect, fill_rrect, stroke_rrect,
+    fill_gradient_linear, fill_gradient_radial, fill_circle, stroke_circle,
+    draw_line, font_draw, path_begin, path_svg_d, path_fill, path_stroke,
+    blit, exec_canvas_cmds, box_shadow, save, restore, clip_rect,
+    translate, scale, rotate, mul_alpha, set_blend, blur, color_filter, grain,
+    backdrop_blur_rrect, blur_layer_begin, blur_layer_end
+} from "raster"
+import {
+    Scene, DrawOp,
+    OP_RECT, OP_RRECT, OP_BORDER, OP_GRAD_LINEAR, OP_GRAD_RADIAL,
+    OP_CIRCLE, OP_STROKE_CIRCLE, OP_LINE, OP_TEXT,
+    OP_SVG_PATH_FILL, OP_SVG_PATH_STROKE, OP_IMAGE, OP_CANVAS, OP_SHADOW,
+    OP_SAVE, OP_RESTORE, OP_CLIP, OP_TRANSLATE, OP_SCALE, OP_ROTATE,
+    OP_ALPHA, OP_BLEND, OP_BLUR, OP_COLOR_FILTER, OP_GRAIN,
+    OP_BACKDROP_BLUR, OP_BLUR_BEGIN, OP_BLUR_END
+} from "@/gfx/scene"
+
+export fn execute_scene(root_buf: i64, scene: Scene) needs { Stdio } {
+    reset_state(root_buf)
+    clear(root_buf, scene.bg_rgba)
+    let mut buf = root_buf
+    let buf_stack = List<i64>.new()
+    let n = scene.ops.len()
+    let mut i: i64 = 0
+    while i < n {
+        let op = scene.ops.get(i)
+        let k = op.kind
+        if k == OP_RECT() {
+            fill_rect(buf, op.x, op.y, op.w, op.h, op.rgba)
+        } else if k == OP_RRECT() {
+            fill_rrect(buf, op.x, op.y, op.w, op.h, op.p0, op.rgba)
+        } else if k == OP_BORDER() {
+            stroke_rrect(buf, op.x, op.y, op.w, op.h, op.p0, op.p1, op.rgba)
+        } else if k == OP_GRAD_LINEAR() {
+            fill_gradient_linear(buf, op.x, op.y, op.w, op.h, op.p0, op.p1, op.s0)
+        } else if k == OP_GRAD_RADIAL() {
+            fill_gradient_radial(buf, op.x, op.y, op.w, op.h, op.p0, op.p1, op.p2, op.p3, op.s0)
+        } else if k == OP_CIRCLE() {
+            fill_circle(buf, op.x, op.y, op.p0, op.rgba)
+        } else if k == OP_STROKE_CIRCLE() {
+            stroke_circle(buf, op.x, op.y, op.p0, op.p1, op.rgba)
+        } else if k == OP_LINE() {
+            draw_line(buf, op.x, op.y, op.w, op.h, op.p0, op.rgba)
+        } else if k == OP_TEXT() {
+            font_draw(buf, op.s0, op.x, op.y, op.s1, op.p0, op.i0, op.rgba, op.p1, op.w, op.i1)
+        } else if k == OP_SVG_PATH_FILL() {
+            path_begin(buf)
+            path_svg_d(buf, op.s0)
+            path_fill(buf, op.rgba, op.i0)
+        } else if k == OP_SVG_PATH_STROKE() {
+            path_begin(buf)
+            path_svg_d(buf, op.s0)
+            path_stroke(buf, op.p0, op.rgba)
+        } else if k == OP_IMAGE() {
+            blit(buf, op.i0, op.x, op.y, op.w, op.h, op.p0, op.i1)
+        } else if k == OP_CANVAS() {
+            exec_canvas_cmds(buf, op.s0, op.x, op.y, op.w, op.h)
+        } else if k == OP_SHADOW() {
+            box_shadow(buf, op.x, op.y, op.w, op.h, op.p0, op.p1, op.p2, op.p3, to_f64(op.i0) / 100.0, op.rgba)
+        } else if k == OP_SAVE() {
+            save(buf)
+        } else if k == OP_RESTORE() {
+            restore(buf)
+        } else if k == OP_CLIP() {
+            clip_rect(buf, op.x, op.y, op.w, op.h)
+        } else if k == OP_TRANSLATE() {
+            translate(buf, op.x, op.y)
+        } else if k == OP_SCALE() {
+            scale(buf, op.x, op.y)
+        } else if k == OP_ROTATE() {
+            rotate(buf, op.p0)
+        } else if k == OP_ALPHA() {
+            mul_alpha(buf, op.p0)
+        } else if k == OP_BLEND() {
+            set_blend(buf, op.i0)
+        } else if k == OP_BLUR() {
+            blur(buf, op.p0)
+        } else if k == OP_COLOR_FILTER() {
+            color_filter(buf, op.x, op.y, op.w, op.h, op.p0)
+        } else if k == OP_GRAIN() {
+            grain(buf, op.i0, op.p0)
+        } else if k == OP_BACKDROP_BLUR() {
+            backdrop_blur_rrect(buf, op.x, op.y, op.w, op.h, op.p0, op.p1)
+        } else if k == OP_BLUR_BEGIN() {
+            let lh = blur_layer_begin(buf, op.x, op.y, op.w, op.h, op.p0)
+            if lh > 0 {
+                buf_stack.push(buf)
+                buf = lh
+            } else {
+                buf_stack.push(0)
+            }
+        } else if k == OP_BLUR_END() {
+            if buf_stack.len() > 0 {
+                let prev = buf_stack.pop()
+                if prev > 0 {
+                    let _dst = blur_layer_end(buf)
+                    buf = prev
+                }
+            }
+        }
+        i = i + 1
+    }
+}

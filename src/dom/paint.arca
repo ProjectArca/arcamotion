@@ -1,0 +1,350 @@
+/// Pure-Arca DOM + SVG + Canvas 2D + Image Painter -> `Scene` display list.
+
+import { List } from "std/list"
+import {
+    len, is_empty, eq, trim, contains, starts_with,
+    find, sub, slice, split, split_count, replace, lower, upper
+} from "std/string"
+import { font_measure } from "raster"
+import { parse_color, rgba_pack } from "@/geom/index"
+import {
+    Scene, scene_new, push_rect, push_rrect, push_border,
+    push_linear_grad, push_radial_grad, push_circle, push_stroke_circle,
+    push_line, push_text, push_svg_path_fill, push_svg_path_stroke,
+    push_image, push_canvas, push_shadow, push_save, push_restore,
+    push_clip, push_translate, push_scale, push_rotate, push_alpha,
+    push_blend, push_blur, push_color_filter,
+    push_backdrop_blur, push_blur_begin, push_blur_end
+} from "@/gfx/scene"
+import { Document, DomNode, get_attr, node_direct_text, find_tag } from "@/dom/html"
+import { ComputedStyle } from "@/dom/style"
+import { LayoutBox } from "@/dom/layout"
+
+fn svg_color(raw: string, fallback: i64) -> i64 {
+    if is_empty(raw) { return fallback }
+    if eq(lower(trim(raw)), "none") { return 0 }
+    let c = parse_color(raw)
+    return if c >= 0 { c } else { fallback }
+}
+
+fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, nid: i64, inh_fill: i64, inh_stroke: i64, inh_sw: f64) {
+    let nd = doc.nodes.get(nid)
+    let st = styles.get(nid)
+    if nd.is_text || eq(st.display, "none") { return }
+
+    let fill_attr = get_attr(nd.attrs, "fill")
+    let stroke_attr = get_attr(nd.attrs, "stroke")
+    let sw_attr = get_attr(nd.attrs, "stroke-width")
+    let op_attr = get_attr(nd.attrs, "opacity")
+    let tf_attr = get_attr(nd.attrs, "transform")
+
+    let fill = if !is_empty(fill_attr) { svg_color(fill_attr, 0) } else { inh_fill }
+    let stroke = if !is_empty(stroke_attr) { svg_color(stroke_attr, 0) } else { inh_stroke }
+    let sw = if !is_empty(sw_attr) { parse_f64(sw_attr) } else { inh_sw }
+
+    let need_save = !is_empty(op_attr) || !is_empty(tf_attr) || st.opacity < 0.999 || st.tx != 0.0 || st.ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0
+    if need_save {
+        push_save(scene)
+        if !is_empty(op_attr) { push_alpha(scene, parse_f64(op_attr)) }
+        if st.opacity < 0.999 { push_alpha(scene, st.opacity) }
+        if st.tx != 0.0 || st.ty != 0.0 { push_translate(scene, st.tx, st.ty) }
+        if st.rot_rad != 0.0 { push_rotate(scene, st.rot_rad) }
+        if st.sx != 1.0 || st.sy != 1.0 { push_scale(scene, st.sx, st.sy) }
+        if !is_empty(tf_attr) {
+            let tfl = lower(tf_attr)
+            let tp = find(tfl, "translate(")
+            if tp >= 0 {
+                let te = find(slice(tfl, tp + 10), ")")
+                if te > 0 {
+                    let args = sub(tfl, tp + 10, tp + 10 + te)
+                    let tx = parse_f64(split(args, ",", 0))
+                    let ty = if split_count(args, ",") >= 2 { parse_f64(split(args, ",", 1)) } else { 0.0 }
+                    push_translate(scene, tx, ty)
+                }
+            }
+            let rp = find(tfl, "rotate(")
+            if rp >= 0 {
+                let re = find(slice(tfl, rp + 7), ")")
+                if re > 0 {
+                    let deg = parse_f64(sub(tfl, rp + 7, rp + 7 + re))
+                    push_rotate(scene, deg * 3.141592653589793 / 180.0)
+                }
+            }
+            let sp = find(tfl, "scale(")
+            if sp >= 0 {
+                let se = find(slice(tfl, sp + 6), ")")
+                if se > 0 {
+                    let args = sub(tfl, sp + 6, sp + 6 + se)
+                    let sx = parse_f64(split(args, ",", 0))
+                    let sy = if split_count(args, ",") >= 2 { parse_f64(split(args, ",", 1)) } else { sx }
+                    push_scale(scene, sx, sy)
+                }
+            }
+        }
+    }
+
+    if eq(nd.tag, "rect") {
+        let rx = parse_f64(get_attr(nd.attrs, "x"))
+        let ry = parse_f64(get_attr(nd.attrs, "y"))
+        let rw = parse_f64(get_attr(nd.attrs, "width"))
+        let rh = parse_f64(get_attr(nd.attrs, "height"))
+        let rad = parse_f64(get_attr(nd.attrs, "rx"))
+        if (fill & 255) > 0 { push_rrect(scene, rx, ry, rw, rh, rad, fill) }
+        if (stroke & 255) > 0 && sw > 0.0 { push_border(scene, rx, ry, rw, rh, rad, sw, stroke) }
+    } else if eq(nd.tag, "circle") {
+        let cx = parse_f64(get_attr(nd.attrs, "cx"))
+        let cy = parse_f64(get_attr(nd.attrs, "cy"))
+        let cr = parse_f64(get_attr(nd.attrs, "r"))
+        if (fill & 255) > 0 { push_circle(scene, cx, cy, cr, fill) }
+        if (stroke & 255) > 0 && sw > 0.0 { push_stroke_circle(scene, cx, cy, cr, sw, stroke) }
+    } else if eq(nd.tag, "line") {
+        let x1 = parse_f64(get_attr(nd.attrs, "x1"))
+        let y1 = parse_f64(get_attr(nd.attrs, "y1"))
+        let x2 = parse_f64(get_attr(nd.attrs, "x2"))
+        let y2 = parse_f64(get_attr(nd.attrs, "y2"))
+        if (stroke & 255) > 0 { push_line(scene, x1, y1, x2, y2, if sw > 0.0 { sw } else { 1.0 }, stroke) }
+    } else if eq(nd.tag, "path") {
+        let d = get_attr(nd.attrs, "d")
+        if !is_empty(d) {
+            let eo = if eq(lower(get_attr(nd.attrs, "fill-rule")), "evenodd") { 1 } else { 0 }
+            if (fill & 255) > 0 { push_svg_path_fill(scene, d, fill, eo) }
+            if (stroke & 255) > 0 && sw > 0.0 { push_svg_path_stroke(scene, d, sw, stroke) }
+        }
+    } else if eq(nd.tag, "polygon") || eq(nd.tag, "polyline") {
+        let pts = trim(replace(get_attr(nd.attrs, "points"), ",", " "))
+        if !is_empty(pts) {
+            let mut s = pts
+            while contains(s, "  ") { s = replace(s, "  ", " ") }
+            let cnt = split_count(s, " ")
+            let mut d = ""
+            let mut k: i64 = 0
+            while k + 1 < cnt {
+                let cmd = if k == 0 { "M " } else { " L " }
+                d = d + cmd + split(s, " ", k) + " " + split(s, " ", k + 1)
+                k = k + 2
+            }
+            if eq(nd.tag, "polygon") { d = d + " Z" }
+            if (fill & 255) > 0 && eq(nd.tag, "polygon") { push_svg_path_fill(scene, d, fill, 0) }
+            if (stroke & 255) > 0 && sw > 0.0 { push_svg_path_stroke(scene, d, sw, stroke) }
+        }
+    } else if eq(nd.tag, "text") {
+        let tx = parse_f64(get_attr(nd.attrs, "x"))
+        let ty = parse_f64(get_attr(nd.attrs, "y"))
+        let txt = node_direct_text(doc, nid)
+        let fsz_a = get_attr(nd.attrs, "font-size")
+        let fsz = if !is_empty(fsz_a) { parse_f64(fsz_a) } else { st.font_size }
+        if !is_empty(txt) {
+            push_text(scene, txt, tx, ty - fsz * 0.8, st.font_family, fsz, st.font_weight, fill, st.letter_spacing, 0.0, 0)
+        }
+    }
+
+    let mut c = nd.first_child
+    while c >= 0 {
+        paint_svg_subtree(doc, styles, scene, c, fill, stroke, sw)
+        c = doc.nodes.get(c).next_sibling
+    }
+
+    if need_save { push_restore(scene) }
+}
+
+fn paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64, st: ComputedStyle) needs { Stdio } {
+    let text = if st.text_transform == 1 { upper(raw_text) }
+        else if st.text_transform == 2 { lower(raw_text) }
+        else { raw_text }
+    if is_empty(text) { return }
+    let tw = font_measure(text, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+    if max_w <= 1.0 || tw <= max_w {
+        push_text(scene, text, x, y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
+        return
+    }
+    // Word wrap
+    let words_cnt = split_count(text, " ")
+    let lh = st.font_size * st.line_height
+    let mut line = ""
+    let mut cur_y = y
+    let mut wi: i64 = 0
+    while wi < words_cnt {
+        let w = split(text, " ", wi)
+        let cand = if is_empty(line) { w } else { line + " " + w }
+        let cw = font_measure(cand, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+        if cw > max_w && !is_empty(line) {
+            push_text(scene, line, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
+            cur_y = cur_y + lh
+            line = w
+        } else {
+            line = cand
+        }
+        wi = wi + 1
+    }
+    if !is_empty(line) {
+        push_text(scene, line, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
+    }
+}
+
+fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, scene: Scene, nid: i64) needs { Stdio } {
+    let nd = doc.nodes.get(nid)
+    let st = styles.get(nid)
+    let bx = boxes.get(nid)
+    if nd.is_text || eq(st.display, "none") || st.opacity <= 0.001 { return }
+
+    let has_xform = st.tx != 0.0 || st.ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0
+    let need_save = has_xform || st.opacity < 0.999 || st.overflow_hidden || st.mix_blend != 0
+    if need_save {
+        push_save(scene)
+        if st.opacity < 0.999 { push_alpha(scene, st.opacity) }
+        if st.mix_blend != 0 { push_blend(scene, st.mix_blend) }
+        if has_xform {
+            let cx = bx.x + bx.w * 0.5
+            let cy = bx.y + bx.h * 0.5
+            push_translate(scene, cx + st.tx, cy + st.ty)
+            if st.rot_rad != 0.0 { push_rotate(scene, st.rot_rad) }
+            if st.sx != 1.0 || st.sy != 1.0 { push_scale(scene, st.sx, st.sy) }
+            push_translate(scene, 0.0 - cx, 0.0 - cy)
+        }
+    }
+
+    let has_filter_blur = st.filter_blur >= 0.5 && bx.visible && bx.w > 0.0 && bx.h > 0.0
+    if has_filter_blur {
+        push_blur_begin(scene, bx.x, bx.y, bx.w, bx.h, st.filter_blur)
+    }
+
+    if bx.visible && bx.w > 0.0 && bx.h > 0.0 {
+        let rad = f_min(st.border_radius, f_min(bx.w, bx.h) * 0.5)
+
+        // Box shadow
+        if (st.shadow_rgba & 255) > 0 {
+            push_shadow(scene, bx.x, bx.y, bx.w, bx.h, rad, st.shadow_ox, st.shadow_oy, st.shadow_blur, st.shadow_spread, st.shadow_rgba)
+        }
+
+        // Backdrop blur (CSS backdrop-filter: blur(R))
+        if st.backdrop_blur >= 0.5 {
+            push_backdrop_blur(scene, bx.x, bx.y, bx.w, bx.h, rad, st.backdrop_blur)
+        }
+
+        // Background fill (gradient or solid)
+        if st.bg_grad_kind == 1 && !is_empty(st.bg_grad_stops) {
+            push_linear_grad(scene, bx.x, bx.y, bx.w, bx.h, rad, st.bg_grad_angle, st.bg_grad_stops)
+        } else if st.bg_grad_kind == 2 && !is_empty(st.bg_grad_stops) {
+            push_radial_grad(scene, bx.x, bx.y, bx.w, bx.h, rad, 0.5, 0.5, 0.5, st.bg_grad_stops)
+        } else if (st.bg_rgba & 255) > 0 {
+            if rad > 0.5 {
+                push_rrect(scene, bx.x, bx.y, bx.w, bx.h, rad, st.bg_rgba)
+            } else {
+                push_rect(scene, bx.x, bx.y, bx.w, bx.h, st.bg_rgba)
+            }
+        }
+
+        // Border
+        if st.border_w > 0.0 && (st.border_rgba & 255) > 0 {
+            push_border(scene, bx.x, bx.y, bx.w, bx.h, rad, st.border_w, st.border_rgba)
+        }
+
+        // Overflow clip for children
+        if st.overflow_hidden {
+            push_clip(scene, bx.x, bx.y, bx.w, bx.h)
+        }
+
+        // <img> element
+        if eq(nd.tag, "img") && nd.img_handle > 0 {
+            push_image(scene, nd.img_handle, bx.x, bx.y, bx.w, bx.h, 1.0, st.mix_blend)
+        }
+
+        // <canvas> element (commands emitted by JSC prelude)
+        if eq(nd.tag, "canvas") && !is_empty(nd.canvas_cmds) {
+            let cw_a = get_attr(nd.attrs, "width")
+            let ch_a = get_attr(nd.attrs, "height")
+            let cw = if !is_empty(cw_a) { parse_f64(cw_a) } else { bx.w }
+            let ch = if !is_empty(ch_a) { parse_f64(ch_a) } else { bx.h }
+            let sx = if cw > 0.0 { bx.w / cw } else { 1.0 }
+            let sy = if ch > 0.0 { bx.h / ch } else { 1.0 }
+            push_canvas(scene, nd.canvas_cmds, bx.x, bx.y, sx, sy)
+        }
+
+        // <svg> element
+        if eq(nd.tag, "svg") {
+            push_save(scene)
+            push_translate(scene, bx.x, bx.y)
+            let vb = trim(replace(get_attr(nd.attrs, "viewbox"), ",", " "))
+            if !is_empty(vb) {
+                let mut vs = vb
+                while contains(vs, "  ") { vs = replace(vs, "  ", " ") }
+                if split_count(vs, " ") >= 4 {
+                    let vx = parse_f64(split(vs, " ", 0))
+                    let vy = parse_f64(split(vs, " ", 1))
+                    let vw = parse_f64(split(vs, " ", 2))
+                    let vh = parse_f64(split(vs, " ", 3))
+                    if vw > 0.0 && vh > 0.0 {
+                        push_scale(scene, bx.w / vw, bx.h / vh)
+                        push_translate(scene, 0.0 - vx, 0.0 - vy)
+                    }
+                }
+            }
+            let mut sc = nd.first_child
+            while sc >= 0 {
+                paint_svg_subtree(doc, styles, scene, sc, st.color_rgba, 0, 1.0)
+                sc = doc.nodes.get(sc).next_sibling
+            }
+            push_restore(scene)
+            if has_filter_blur { push_blur_end(scene) }
+            if need_save { push_restore(scene) }
+            return
+        }
+
+        // Direct text
+        let txt = node_direct_text(doc, nid)
+        if !is_empty(txt) {
+            let inner_w = f_max(1.0, bx.w - st.pad_l - st.pad_r)
+            paint_wrapped_text(scene, txt, bx.x + st.pad_l, bx.y + st.pad_t, inner_w, st)
+        }
+    }
+
+    // Collect children and paint in z-index order (negative -> 0 -> positive)
+    let kids = List<i64>.new()
+    let mut c = nd.first_child
+    while c >= 0 {
+        if !doc.nodes.get(c).is_text { kids.push(c) }
+        c = doc.nodes.get(c).next_sibling
+    }
+    let nk = kids.len()
+    // 3-pass stacking order: z < 0, z == 0, z > 0
+    let mut pass: i64 = 0
+    while pass < 3 {
+        let mut ki: i64 = 0
+        while ki < nk {
+            let cid = kids.get(ki)
+            let cz = styles.get(cid).z_index
+            let match_p = (pass == 0 && cz < 0) || (pass == 1 && cz == 0) || (pass == 2 && cz > 0)
+            if match_p {
+                paint_node(doc, styles, boxes, scene, cid)
+            }
+            ki = ki + 1
+        }
+        pass = pass + 1
+    }
+
+    if has_filter_blur { push_blur_end(scene) }
+    if need_save { push_restore(scene) }
+}
+
+/// Build a full `Scene` display list from a laid-out DOM document.
+export fn paint_document(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, w: i64, h: i64) -> Scene needs { Stdio } {
+    let body_id = find_tag(doc, "body")
+    let bg = if body_id > 0 && (styles.get(body_id).bg_rgba & 255) > 0 {
+        styles.get(body_id).bg_rgba
+    } else {
+        rgba_pack(10, 12, 18, 255)
+    }
+    let scene = scene_new(w, h, bg)
+    if doc.nodes.len() > 0 {
+        paint_node(doc, styles, boxes, scene, 0)
+    }
+    // Apply root/body CSS filter if set
+    if body_id > 0 {
+        let bst = styles.get(body_id)
+        if bst.filter_blur > 0.5 { push_blur(scene, bst.filter_blur) }
+        if bst.filter_brightness != 1.0 || bst.filter_contrast != 1.0 || bst.filter_saturate != 1.0 || bst.filter_grayscale > 0.0 || bst.filter_invert > 0.0 {
+            push_color_filter(scene, bst.filter_brightness, bst.filter_contrast, bst.filter_saturate, bst.filter_grayscale, bst.filter_invert)
+        }
+    }
+    return scene
+}

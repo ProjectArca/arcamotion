@@ -1,0 +1,278 @@
+/// Pure sans-I/O display-list scene graph for ArcaMotion with deterministic hashing for tile/frame reuse.
+
+import { List } from "std/list"
+import { len, is_empty, eq, sub, find } from "std/string"
+
+// DrawOp kind constants
+export fn OP_RECT() -> i64 { return 1 }
+export fn OP_RRECT() -> i64 { return 2 }
+export fn OP_BORDER() -> i64 { return 3 }
+export fn OP_GRAD_LINEAR() -> i64 { return 4 }
+export fn OP_GRAD_RADIAL() -> i64 { return 5 }
+export fn OP_CIRCLE() -> i64 { return 6 }
+export fn OP_STROKE_CIRCLE() -> i64 { return 7 }
+export fn OP_LINE() -> i64 { return 8 }
+export fn OP_TEXT() -> i64 { return 9 }
+export fn OP_SVG_PATH_FILL() -> i64 { return 10 }
+export fn OP_SVG_PATH_STROKE() -> i64 { return 11 }
+export fn OP_IMAGE() -> i64 { return 12 }
+export fn OP_CANVAS() -> i64 { return 13 }
+export fn OP_SHADOW() -> i64 { return 14 }
+export fn OP_SAVE() -> i64 { return 15 }
+export fn OP_RESTORE() -> i64 { return 16 }
+export fn OP_CLIP() -> i64 { return 17 }
+export fn OP_TRANSLATE() -> i64 { return 18 }
+export fn OP_SCALE() -> i64 { return 19 }
+export fn OP_ROTATE() -> i64 { return 20 }
+export fn OP_ALPHA() -> i64 { return 21 }
+export fn OP_BLEND() -> i64 { return 22 }
+export fn OP_BLUR() -> i64 { return 23 }
+export fn OP_COLOR_FILTER() -> i64 { return 24 }
+export fn OP_GRAIN() -> i64 { return 25 }
+export fn OP_BACKDROP_BLUR() -> i64 { return 26 }
+export fn OP_BLUR_BEGIN() -> i64 { return 27 }
+export fn OP_BLUR_END() -> i64 { return 28 }
+
+export struct DrawOp {
+    kind: i64,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    p0: f64,
+    p1: f64,
+    p2: f64,
+    p3: f64,
+    rgba: i64,
+    i0: i64,
+    i1: i64,
+    s0: string,
+    s1: string
+}
+
+export fn op_empty(kind: i64) -> DrawOp {
+    return DrawOp {
+        kind: kind, x: 0.0, y: 0.0, w: 0.0, h: 0.0,
+        p0: 0.0, p1: 0.0, p2: 0.0, p3: 0.0,
+        rgba: 0, i0: 0, i1: 0, s0: "", s1: ""
+    }
+}
+
+export struct Scene {
+    width: i64,
+    height: i64,
+    bg_rgba: i64,
+    ops: List<DrawOp>
+}
+
+export fn scene_new(w: i64, h: i64, bg_rgba: i64) -> Scene {
+    return Scene { width: w, height: h, bg_rgba: bg_rgba, ops: List<DrawOp>.new() }
+}
+
+export fn push_rect(s: Scene, x: f64, y: f64, w: f64, h: f64, rgba: i64) {
+    let mut op = op_empty(OP_RECT())
+    op.x = x; op.y = y; op.w = w; op.h = h; op.rgba = rgba
+    s.ops.push(op)
+}
+
+export fn push_rrect(s: Scene, x: f64, y: f64, w: f64, h: f64, radius: f64, rgba: i64) {
+    let mut op = op_empty(OP_RRECT())
+    op.x = x; op.y = y; op.w = w; op.h = h; op.p0 = radius; op.rgba = rgba
+    s.ops.push(op)
+}
+
+export fn push_border(s: Scene, x: f64, y: f64, w: f64, h: f64, radius: f64, bw: f64, rgba: i64) {
+    let mut op = op_empty(OP_BORDER())
+    op.x = x; op.y = y; op.w = w; op.h = h; op.p0 = radius; op.p1 = bw; op.rgba = rgba
+    s.ops.push(op)
+}
+
+export fn push_linear_grad(s: Scene, x: f64, y: f64, w: f64, h: f64, radius: f64, angle_deg: f64, stops: string) {
+    let mut op = op_empty(OP_GRAD_LINEAR())
+    op.x = x; op.y = y; op.w = w; op.h = h; op.p0 = radius; op.p1 = angle_deg; op.s0 = stops
+    s.ops.push(op)
+}
+
+export fn push_radial_grad(s: Scene, x: f64, y: f64, w: f64, h: f64, radius: f64, cx_rel: f64, cy_rel: f64, r_rel: f64, stops: string) {
+    let mut op = op_empty(OP_GRAD_RADIAL())
+    op.x = x; op.y = y; op.w = w; op.h = h; op.p0 = radius; op.p1 = cx_rel; op.p2 = cy_rel; op.p3 = r_rel; op.s0 = stops
+    s.ops.push(op)
+}
+
+export fn push_circle(s: Scene, cx: f64, cy: f64, r: f64, rgba: i64) {
+    let mut op = op_empty(OP_CIRCLE())
+    op.x = cx; op.y = cy; op.p0 = r; op.rgba = rgba
+    s.ops.push(op)
+}
+
+export fn push_stroke_circle(s: Scene, cx: f64, cy: f64, r: f64, bw: f64, rgba: i64) {
+    let mut op = op_empty(OP_STROKE_CIRCLE())
+    op.x = cx; op.y = cy; op.p0 = r; op.p1 = bw; op.rgba = rgba
+    s.ops.push(op)
+}
+
+export fn push_line(s: Scene, x0: f64, y0: f64, x1: f64, y1: f64, sw: f64, rgba: i64) {
+    let mut op = op_empty(OP_LINE())
+    op.x = x0; op.y = y0; op.w = x1; op.h = y1; op.p0 = sw; op.rgba = rgba
+    s.ops.push(op)
+}
+
+export fn push_text(s: Scene, text: string, x: f64, y: f64, family: string, size: f64, weight: i64, rgba: i64, letter_spacing: f64, max_w: f64, align: i64) {
+    let mut op = op_empty(OP_TEXT())
+    op.x = x; op.y = y; op.w = max_w; op.p0 = size; op.p1 = letter_spacing
+    op.rgba = rgba; op.i0 = weight; op.i1 = align; op.s0 = text; op.s1 = family
+    s.ops.push(op)
+}
+
+export fn push_svg_path_fill(s: Scene, d: string, rgba: i64, even_odd: i64) {
+    let mut op = op_empty(OP_SVG_PATH_FILL())
+    op.rgba = rgba; op.i0 = even_odd; op.s0 = d
+    s.ops.push(op)
+}
+
+export fn push_svg_path_stroke(s: Scene, d: string, sw: f64, rgba: i64) {
+    let mut op = op_empty(OP_SVG_PATH_STROKE())
+    op.p0 = sw; op.rgba = rgba; op.s0 = d
+    s.ops.push(op)
+}
+
+export fn push_image(s: Scene, img_handle: i64, x: f64, y: f64, w: f64, h: f64, alpha: f64, blend: i64) {
+    let mut op = op_empty(OP_IMAGE())
+    op.x = x; op.y = y; op.w = w; op.h = h; op.p0 = alpha; op.i0 = img_handle; op.i1 = blend
+    s.ops.push(op)
+}
+
+export fn push_canvas(s: Scene, cmds: string, ox: f64, oy: f64, sx: f64, sy: f64) {
+    let mut op = op_empty(OP_CANVAS())
+    op.x = ox; op.y = oy; op.w = sx; op.h = sy; op.s0 = cmds
+    s.ops.push(op)
+}
+
+export fn push_shadow(s: Scene, x: f64, y: f64, w: f64, h: f64, radius: f64, ox: f64, oy: f64, blur: f64, spread: f64, rgba: i64) {
+    let mut op = op_empty(OP_SHADOW())
+    op.x = x; op.y = y; op.w = w; op.h = h; op.p0 = radius; op.p1 = ox; op.p2 = oy; op.p3 = blur
+    op.rgba = rgba; op.i0 = to_i64(f_round(spread * 100.0))
+    s.ops.push(op)
+}
+
+export fn push_save(s: Scene) { s.ops.push(op_empty(OP_SAVE())) }
+export fn push_restore(s: Scene) { s.ops.push(op_empty(OP_RESTORE())) }
+
+export fn push_clip(s: Scene, x: f64, y: f64, w: f64, h: f64) {
+    let mut op = op_empty(OP_CLIP())
+    op.x = x; op.y = y; op.w = w; op.h = h
+    s.ops.push(op)
+}
+
+export fn push_translate(s: Scene, tx: f64, ty: f64) {
+    let mut op = op_empty(OP_TRANSLATE())
+    op.x = tx; op.y = ty
+    s.ops.push(op)
+}
+
+export fn push_scale(s: Scene, sx: f64, sy: f64) {
+    let mut op = op_empty(OP_SCALE())
+    op.x = sx; op.y = sy
+    s.ops.push(op)
+}
+
+export fn push_rotate(s: Scene, rad: f64) {
+    let mut op = op_empty(OP_ROTATE())
+    op.p0 = rad
+    s.ops.push(op)
+}
+
+export fn push_alpha(s: Scene, a: f64) {
+    let mut op = op_empty(OP_ALPHA())
+    op.p0 = a
+    s.ops.push(op)
+}
+
+export fn push_blend(s: Scene, mode: i64) {
+    let mut op = op_empty(OP_BLEND())
+    op.i0 = mode
+    s.ops.push(op)
+}
+
+export fn push_blur(s: Scene, radius: f64) {
+    let mut op = op_empty(OP_BLUR())
+    op.p0 = radius
+    s.ops.push(op)
+}
+
+export fn push_color_filter(s: Scene, brightness: f64, contrast: f64, saturate: f64, grayscale: f64, invert: f64) {
+    let mut op = op_empty(OP_COLOR_FILTER())
+    op.x = brightness; op.y = contrast; op.w = saturate; op.h = grayscale; op.p0 = invert
+    s.ops.push(op)
+}
+
+export fn push_grain(s: Scene, seed: i64, intensity: f64) {
+    let mut op = op_empty(OP_GRAIN())
+    op.i0 = seed; op.p0 = intensity
+    s.ops.push(op)
+}
+
+export fn push_backdrop_blur(s: Scene, x: f64, y: f64, w: f64, h: f64, radius: f64, blur_r: f64) {
+    let mut op = op_empty(OP_BACKDROP_BLUR())
+    op.x = x; op.y = y; op.w = w; op.h = h; op.p0 = radius; op.p1 = blur_r
+    s.ops.push(op)
+}
+
+export fn push_blur_begin(s: Scene, x: f64, y: f64, w: f64, h: f64, blur_r: f64) {
+    let mut op = op_empty(OP_BLUR_BEGIN())
+    op.x = x; op.y = y; op.w = w; op.h = h; op.p0 = blur_r
+    s.ops.push(op)
+}
+
+export fn push_blur_end(s: Scene) {
+    s.ops.push(op_empty(OP_BLUR_END()))
+}
+
+fn fnv_mix(h: i64, v: i64) -> i64 {
+    return (h ^ v) * 1099511628211
+}
+
+fn fnv_str(h0: i64, s: string) -> i64 {
+    let n = len(s)
+    let mut h = fnv_mix(h0, n)
+    if n > 0 {
+        let step = if n > 64 { n / 32 } else { 1 }
+        let mut i: i64 = 0
+        while i < n {
+            let ch = sub(s, i, i + 1)
+            let code = if eq(ch, " ") { 32 } else if eq(ch, "a") { 97 } else if eq(ch, "e") { 101 } else { (i + 1) * 31 }
+            h = fnv_mix(h, code + find("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ#.:;,/-_()", ch))
+            i = i + step
+        }
+    }
+    return h
+}
+
+/// Deterministic structural hash of an entire Scene display list.
+/// Two frames with identical Scene hashes skip rasterization completely and reuse the cached framebuffer!
+export fn scene_hash(s: Scene) -> i64 {
+    let mut h: i64 = 1469598103934665603
+    h = fnv_mix(h, s.width)
+    h = fnv_mix(h, s.height)
+    h = fnv_mix(h, s.bg_rgba)
+    let n = s.ops.len()
+    h = fnv_mix(h, n)
+    let mut i: i64 = 0
+    while i < n {
+        let op = s.ops.get(i)
+        h = fnv_mix(h, op.kind)
+        h = fnv_mix(h, to_i64(f_round(op.x * 16.0)))
+        h = fnv_mix(h, to_i64(f_round(op.y * 16.0)))
+        h = fnv_mix(h, to_i64(f_round(op.w * 16.0)))
+        h = fnv_mix(h, to_i64(f_round(op.h * 16.0)))
+        h = fnv_mix(h, to_i64(f_round(op.p0 * 100.0)))
+        h = fnv_mix(h, to_i64(f_round(op.p1 * 100.0)))
+        h = fnv_mix(h, op.rgba)
+        h = fnv_mix(h, op.i0)
+        h = fnv_mix(h, op.i1)
+        if !is_empty(op.s0) { h = fnv_str(h, op.s0) }
+        if !is_empty(op.s1) { h = fnv_str(h, op.s1) }
+        i = i + 1
+    }
+    return h
+}

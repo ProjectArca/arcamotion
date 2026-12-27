@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Motion Cards GSAP + Canvas 2D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1920px;
+    height: 1080px;
+    background: linear-gradient(135deg, #070912, #11182c);
+    font-family: sans-serif;
+    color: #f8fafc;
+    overflow: hidden;
+  }
+  #bg-canvas {
+    position: absolute;
+    left: 0; top: 0;
+    width: 1920px; height: 1080px;
+  }
+  .hud {
+    position: absolute;
+    left: 96px; top: 72px;
+    width: 1728px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .eyebrow {
+    font-size: 20px;
+    font-weight: 700;
+    color: #38bdf8;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  .headline {
+    font-size: 76px;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: -2px;
+  }
+  .grid {
+    position: absolute;
+    left: 96px;
+    top: 320px;
+    width: 1728px;
+    height: 540px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 36px;
+  }
+  .metric-card {
+    background: rgba(18, 25, 44, 0.9);
+    border: 2px solid rgba(56, 189, 248, 0.35);
+    border-radius: 28px;
+    padding: 44px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .m-label { font-size: 22px; color: #94a3b8; font-weight: 600; }
+  .m-val { font-size: 84px; font-weight: 800; color: #f8fafc; }
+  .m-foot { font-size: 20px; color: #34d399; font-weight: 600; }
+  .ticker {
+    position: absolute;
+    left: 96px;
+    top: 930px;
+    width: 1728px;
+    height: 64px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 16px;
+    padding: 18px 28px;
+    font-size: 22px;
+    color: #cbd5e1;
+  }
+</style>
+</head>
+<body>
+<div id="comp" data-composition-id="motion-cards-gsap" data-width="1920" data-height="1080" data-fps="60" data-duration="10">
+  <canvas id="bg-canvas" width="1920" height="1080"></canvas>
+  <div class="hud">
+    <div id="eyebrow" class="eyebrow">ARCAMOTION · NATIVE MOTION ENGINE</div>
+    <div id="headline" class="headline">Native Motion Graphics at 60 FPS</div>
+  </div>
+  <div class="grid">
+    <div id="card0" class="metric-card">
+      <div class="m-label">RENDER ENGINE</div>
+      <div id="val0" class="m-val">0%</div>
+      <div class="m-foot">ARM64 NEON SIMD</div>
+    </div>
+    <div id="card1" class="metric-card">
+      <div class="m-label">MEMORY FOOTPRINT</div>
+      <div id="val1" class="m-val">0 MB</div>
+      <div class="m-foot">Zero Chromium</div>
+    </div>
+    <div id="card2" class="metric-card">
+      <div class="m-label">FRAME THROUGHPUT</div>
+      <div id="val2" class="m-val">0 fps</div>
+      <div class="m-foot">Multi-Core Rota + Cache</div>
+    </div>
+  </div>
+  <div id="ticker" class="ticker">Frame time: 0.00s</div>
+</div>
+<script src="gsap.min.js"></script>
+<script>
+(function() {
+  var canvas = document.getElementById('bg-canvas');
+  var ctx = canvas.getContext('2d');
+  var cards = [document.getElementById('card0'), document.getElementById('card1'), document.getElementById('card2')];
+  var vals = [document.getElementById('val0'), document.getElementById('val1'), document.getElementById('val2')];
+  var ticker = document.getElementById('ticker');
+  var headline = document.getElementById('headline');
+
+  var tl = gsap.timeline({ paused: true });
+  tl.fromTo(headline, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 1.2, ease: 'power3.out' }, 0);
+  for (var i = 0; i < 3; i++) {
+    tl.fromTo(cards[i], { opacity: 0, y: 80, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 1.0, ease: 'power3.out' }, 0.3 + i * 0.25);
+  }
+  window.__timelines = window.__timelines || {};
+  window.__timelines['motion-cards-gsap'] = tl;
+
+  function drawBg(t) {
+    ctx.clearRect(0, 0, 1920, 1080);
+    for (var i = 0; i < 42; i++) {
+      var px = ((i * 197 + t * (60 + (i % 7) * 22)) % 2040) - 60;
+      var py = 120 + ((i * 131) % 860) + Math.sin(t * 1.8 + i) * 28;
+      var rad = 4 + (i % 5) * 3;
+      ctx.fillStyle = (i % 2 === 0) ? 'rgba(56,189,248,0.28)' : 'rgba(99,102,241,0.28)';
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(56,189,248,0.14)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var x = 0; x <= 1920; x += 48) {
+      var y = 890 + Math.sin(x * 0.008 + t * 2.4) * 36;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  window.film = {
+    seek: function(t) {
+      tl.pause(t, false);
+      drawBg(t);
+      var p = Math.min(1, t / 4.0);
+      vals[0].textContent = Math.round(p * 100) + '%';
+      vals[1].textContent = Math.round(18 + p * 24) + ' MB';
+      vals[2].textContent = Math.round(p * 180) + ' fps';
+      ticker.textContent = 'ArcaMotion deterministic seek · t = ' + t.toFixed(2) + 's · GSAP + Canvas 2D';
+    }
+  };
+  window.film.seek(0);
+})();
+</script>
+</body>
+</html>

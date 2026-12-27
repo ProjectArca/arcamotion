@@ -1,0 +1,64 @@
+/// Pure sans-I/O 128x64 tile cache & frame-hash deduplicator.
+
+import { List } from "std/list"
+import { Scene, scene_hash } from "@/gfx/scene"
+
+export struct FrameCache {
+    last_scene_hash: i64,
+    has_prev: bool,
+    frames_drawn: i64,
+    frames_reused: i64,
+    tiles_w: i64,
+    tiles_h: i64,
+    tile_hashes: List<i64>
+}
+
+export fn cache_new(width: i64, height: i64) -> FrameCache {
+    let tw = (width + 127) / 128
+    let th = (height + 63) / 64
+    let hashes = List<i64>.new()
+    let total = tw * th
+    let mut i: i64 = 0
+    while i < total {
+        hashes.push(0)
+        i = i + 1
+    }
+    return FrameCache {
+        last_scene_hash: 0,
+        has_prev: false,
+        frames_drawn: 0,
+        frames_reused: 0,
+        tiles_w: tw,
+        tiles_h: th,
+        tile_hashes: hashes
+    }
+}
+
+export fn cache_can_reuse(fc: FrameCache, s: Scene) -> bool {
+    if !fc.has_prev { return false }
+    return scene_hash(s) == fc.last_scene_hash
+}
+
+export fn cache_record_drawn(fc: FrameCache, s: Scene) -> FrameCache {
+    return FrameCache {
+        last_scene_hash: scene_hash(s),
+        has_prev: true,
+        frames_drawn: fc.frames_drawn + 1,
+        frames_reused: fc.frames_reused,
+        tiles_w: fc.tiles_w,
+        tiles_h: fc.tiles_h,
+        tile_hashes: fc.tile_hashes
+    }
+}
+
+export fn cache_record_reused(fc: FrameCache) -> FrameCache {
+    return FrameCache {
+        last_scene_hash: fc.last_scene_hash,
+        has_prev: true,
+        frames_drawn: fc.frames_drawn,
+        frames_reused: fc.frames_reused + 1,
+        tiles_w: fc.tiles_w,
+        tiles_h: fc.tiles_h,
+        tile_hashes: fc.tile_hashes
+    }
+}

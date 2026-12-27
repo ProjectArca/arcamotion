@@ -1,0 +1,743 @@
+/// Pure sans-I/O CSS3 style cascade, selector matcher, inheritance, `@keyframes` evaluator,
+/// and transform/filter parser.
+
+import { List } from "std/list"
+import { Dict } from "std/dict"
+import {
+    len, is_empty, eq, trim, contains, starts_with, ends_with,
+    find, find_from, rfind, sub, slice, split, split_count, replace, lower
+} from "std/string"
+import { parse_color, rgba_pack, lerp, ease_eval } from "@/geom/index"
+import { Document, DomNode } from "@/dom/html"
+import {
+    Stylesheet, CssRule, KeyframeSet,
+    resolve_vars, parse_length, parse_time_sec,
+    parse_linear_gradient_angle, parse_gradient_stops
+} from "@/dom/css"
+
+export struct ComputedStyle {
+    display: string,       // block | flex | inline-flex | grid | inline | inline-block | none
+    position: string,      // static | relative | absolute | fixed
+    has_left: bool, left: f64,
+    has_top: bool, top: f64,
+    has_right: bool, right: f64,
+    has_bottom: bool, bottom: f64,
+    has_width: bool, width: f64,
+    has_height: bool, height: f64,
+    pad_t: f64, pad_r: f64, pad_b: f64, pad_l: f64,
+    mar_t: f64, mar_r: f64, mar_b: f64, mar_l: f64,
+    flex_dir: string,      // row | column
+    justify: string,       // flex-start | center | flex-end | space-between | space-around | space-evenly
+    align_items: string,   // stretch | flex-start | center | flex-end
+    gap: f64,
+    flex_grow: f64,
+    grid_cols: i64,
+    bg_rgba: i64,
+    bg_grad_kind: i64,     // 0=none, 1=linear, 2=radial
+    bg_grad_angle: f64,
+    bg_grad_stops: string,
+    color_rgba: i64,
+    font_family: string,
+    font_size: f64,
+    font_weight: i64,
+    line_height: f64,
+    letter_spacing: f64,
+    text_align: i64,       // 0=left, 1=center, 2=right
+    text_transform: i64,   // 0=none, 1=upper, 2=lower
+    border_w: f64,
+    border_rgba: i64,
+    border_radius: f64,
+    opacity: f64,
+    z_index: i64,
+    overflow_hidden: bool,
+    visibility_hidden: bool,
+    mix_blend: i64,
+    tx: f64, ty: f64,
+    sx: f64, sy: f64,
+    rot_rad: f64,
+    shadow_ox: f64, shadow_oy: f64, shadow_blur: f64, shadow_spread: f64, shadow_rgba: i64,
+    filter_blur: f64,
+    backdrop_blur: f64,
+    filter_brightness: f64,
+    filter_contrast: f64,
+    filter_saturate: f64,
+    filter_grayscale: f64,
+    filter_invert: f64,
+    anim_name: string,
+    anim_dur: f64,
+    anim_delay: f64,
+    anim_ease: string,
+    anim_iter: f64
+}
+
+export fn default_style(tag: string) -> ComputedStyle {
+    let disp = if eq(tag, "head") || eq(tag, "title") || eq(tag, "meta") || eq(tag, "style") || eq(tag, "script") || eq(tag, "defs") || eq(tag, "audio") {
+        "none"
+    } else if eq(tag, "span") || eq(tag, "a") || eq(tag, "strong") || eq(tag, "em") || eq(tag, "b") || eq(tag, "i") || eq(tag, "code") {
+        "inline"
+    } else {
+        "block"
+    }
+    let fsz = if eq(tag, "h1") { 48.0 } else if eq(tag, "h2") { 36.0 } else if eq(tag, "h3") { 28.0 } else { 16.0 }
+    let fw: i64 = if eq(tag, "h1") || eq(tag, "h2") || eq(tag, "h3") || eq(tag, "strong") || eq(tag, "b") { 700 } else { 400 }
+    return ComputedStyle {
+        display: disp,
+        position: "static",
+        has_left: false, left: 0.0,
+        has_top: false, top: 0.0,
+        has_right: false, right: 0.0,
+        has_bottom: false, bottom: 0.0,
+        has_width: false, width: 0.0,
+        has_height: false, height: 0.0,
+        pad_t: 0.0, pad_r: 0.0, pad_b: 0.0, pad_l: 0.0,
+        mar_t: 0.0, mar_r: 0.0, mar_b: 0.0, mar_l: 0.0,
+        flex_dir: "row",
+        justify: "flex-start",
+        align_items: "stretch",
+        gap: 0.0,
+        flex_grow: 0.0,
+        grid_cols: 0,
+        bg_rgba: 0,
+        bg_grad_kind: 0,
+        bg_grad_angle: 180.0,
+        bg_grad_stops: "",
+        color_rgba: rgba_pack(255, 255, 255, 255),
+        font_family: "sans-serif",
+        font_size: fsz,
+        font_weight: fw,
+        line_height: 1.25,
+        letter_spacing: 0.0,
+        text_align: 0,
+        text_transform: 0,
+        border_w: 0.0,
+        border_rgba: 0,
+        border_radius: 0.0,
+        opacity: 1.0,
+        z_index: 0,
+        overflow_hidden: false,
+        visibility_hidden: false,
+        mix_blend: 0,
+        tx: 0.0, ty: 0.0,
+        sx: 1.0, sy: 1.0,
+        rot_rad: 0.0,
+        shadow_ox: 0.0, shadow_oy: 0.0, shadow_blur: 0.0, shadow_spread: 0.0, shadow_rgba: 0,
+        filter_blur: 0.0,
+        backdrop_blur: 0.0,
+        filter_brightness: 1.0,
+        filter_contrast: 1.0,
+        filter_saturate: 1.0,
+        filter_grayscale: 0.0,
+        filter_invert: 0.0,
+        anim_name: "",
+        anim_dur: 0.0,
+        anim_delay: 0.0,
+        anim_ease: "ease",
+        anim_iter: 1.0
+    }
+}
+
+fn has_class(classes: string, target: string) -> bool {
+    if is_empty(classes) || is_empty(target) { return false }
+    let padded = " " + classes + " "
+    return contains(padded, " " + target + " ")
+}
+
+/// Match a simple compound selector like `div`, `.card`, `#hero`, `div.card.active`, `*`.
+fn match_simple(node: DomNode, raw_sel: string) -> bool {
+    let mut sel = trim(raw_sel)
+    if is_empty(sel) || eq(sel, "*") || eq(sel, ":root") { return true }
+    // Strip pseudo-classes like :first-child for basic matching
+    let col = find(sel, ":")
+    if col >= 0 { sel = sub(sel, 0, col) }
+    if is_empty(sel) { return true }
+
+    // Check attribute selector [data-...]
+    let br = find(sel, "[")
+    if br >= 0 {
+        sel = sub(sel, 0, br)
+        if is_empty(sel) { return true }
+    }
+
+    let n = len(sel)
+    let mut i: i64 = 0
+    while i < n {
+        let ch = sub(sel, i, i + 1)
+        if eq(ch, "#") {
+            let mut j = i + 1
+            while j < n && !eq(sub(sel, j, j + 1), ".") && !eq(sub(sel, j, j + 1), "#") { j = j + 1 }
+            let want_id = sub(sel, i + 1, j)
+            if !eq(node.dom_id, want_id) { return false }
+            i = j
+        } else if eq(ch, ".") {
+            let mut j = i + 1
+            while j < n && !eq(sub(sel, j, j + 1), ".") && !eq(sub(sel, j, j + 1), "#") { j = j + 1 }
+            let want_cls = sub(sel, i + 1, j)
+            if !has_class(node.classes, want_cls) { return false }
+            i = j
+        } else {
+            let mut j = i
+            while j < n && !eq(sub(sel, j, j + 1), ".") && !eq(sub(sel, j, j + 1), "#") { j = j + 1 }
+            let want_tag = lower(sub(sel, i, j))
+            if !eq(want_tag, "*") && !eq(node.tag, want_tag) { return false }
+            i = j
+        }
+    }
+    return true
+}
+
+/// Match full CSS selector supporting descendant (`A B`) and direct child (`A > B`) combinators.
+fn match_selector(doc: Document, nid: i64, selector: string) -> bool {
+    let mut s = trim(replace(selector, ">", " > "))
+    while contains(s, "  ") { s = replace(s, "  ", " ") }
+    let cnt = split_count(s, " ")
+    let last_part = split(s, " ", cnt - 1)
+    let nd = doc.nodes.get(nid)
+    if !match_simple(nd, last_part) { return false }
+    if cnt == 1 { return true }
+
+    let mut cur_nid = nd.parent
+    let mut idx = cnt - 2
+    while idx >= 0 {
+        let tok = split(s, " ", idx)
+        if eq(tok, ">") {
+            idx = idx - 1
+            if idx < 0 || cur_nid <= 0 { return false }
+            let ptok = split(s, " ", idx)
+            let pnd = doc.nodes.get(cur_nid)
+            if !match_simple(pnd, ptok) { return false }
+            cur_nid = pnd.parent
+            idx = idx - 1
+        } else {
+            let mut found = false
+            while cur_nid > 0 {
+                let pnd = doc.nodes.get(cur_nid)
+                cur_nid = pnd.parent
+                if match_simple(pnd, tok) {
+                    found = true
+                    break
+                }
+            }
+            if !found { return false }
+            idx = idx - 1
+        }
+    }
+    return true
+}
+
+fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> ComputedStyle {
+    let mut out = st
+    let s = lower(trim(raw))
+    if is_empty(s) || eq(s, "none") {
+        out.tx = 0.0; out.ty = 0.0; out.sx = 1.0; out.sy = 1.0; out.rot_rad = 0.0
+        return out
+    }
+    let n = len(s)
+    let mut i: i64 = 0
+    while i < n {
+        let lp = find_from(s, "(", i)
+        if lp < 0 { break }
+        let rp = find_from(s, ")", lp + 1)
+        if rp < 0 { break }
+        let fname = trim(sub(s, i, lp))
+        let fargs = trim(sub(s, lp + 1, rp))
+        i = rp + 1
+        if eq(fname, "translatex") {
+            out.tx = out.tx + parse_length(fargs, vw, vw, vh, out.font_size)
+        } else if eq(fname, "translatey") {
+            out.ty = out.ty + parse_length(fargs, vh, vw, vh, out.font_size)
+        } else if eq(fname, "translate") || eq(fname, "translate3d") {
+            out.tx = out.tx + parse_length(split(fargs, ",", 0), vw, vw, vh, out.font_size)
+            if split_count(fargs, ",") >= 2 {
+                out.ty = out.ty + parse_length(split(fargs, ",", 1), vh, vw, vh, out.font_size)
+            }
+        } else if eq(fname, "scale") {
+            let sx = parse_f64(trim(split(fargs, ",", 0)))
+            let sy = if split_count(fargs, ",") >= 2 { parse_f64(trim(split(fargs, ",", 1))) } else { sx }
+            out.sx = out.sx * sx
+            out.sy = out.sy * sy
+        } else if eq(fname, "scalex") {
+            out.sx = out.sx * parse_f64(fargs)
+        } else if eq(fname, "scaley") {
+            out.sy = out.sy * parse_f64(fargs)
+        } else if eq(fname, "rotate") || eq(fname, "rotatez") {
+            let mut rad = 0.0
+            if ends_with(fargs, "deg") {
+                rad = parse_f64(sub(fargs, 0, len(fargs) - 3)) * 3.141592653589793 / 180.0
+            } else if ends_with(fargs, "turn") {
+                rad = parse_f64(sub(fargs, 0, len(fargs) - 4)) * 6.283185307179586
+            } else {
+                rad = parse_f64(fargs)
+            }
+            out.rot_rad = out.rot_rad + rad
+        }
+    }
+    return out
+}
+
+fn parse_box_shadow_into(st: ComputedStyle, raw: string) -> ComputedStyle {
+    let mut out = st
+    let s = trim(raw)
+    if is_empty(s) || eq(lower(s), "none") {
+        out.shadow_rgba = 0
+        return out
+    }
+    // Find color part (rgba(...) or #hex)
+    let mut col_str = ""
+    let mut nums_str = s
+    let rp_idx = find(lower(s), "rgba(")
+    if rp_idx >= 0 {
+        let ep = find_from(s, ")", rp_idx)
+        if ep > rp_idx {
+            col_str = sub(s, rp_idx, ep + 1)
+            nums_str = trim(sub(s, 0, rp_idx) + " " + slice(s, ep + 1))
+        }
+    } else {
+        let hp = find(s, "#")
+        if hp >= 0 {
+            let mut he = hp + 1
+            while he < len(s) && !eq(sub(s, he, he + 1), " ") && !eq(sub(s, he, he + 1), ",") { he = he + 1 }
+            col_str = sub(s, hp, he)
+            nums_str = trim(sub(s, 0, hp) + " " + slice(s, he))
+        }
+    }
+    let col = parse_color(col_str)
+    out.shadow_rgba = if col >= 0 { col } else { rgba_pack(0, 0, 0, 128) }
+    while contains(nums_str, "  ") { nums_str = replace(nums_str, "  ", " ") }
+    let nc = split_count(nums_str, " ")
+    if nc >= 2 {
+        out.shadow_ox = parse_f64(split(nums_str, " ", 0))
+        out.shadow_oy = parse_f64(split(nums_str, " ", 1))
+    }
+    if nc >= 3 { out.shadow_blur = parse_f64(split(nums_str, " ", 2)) }
+    if nc >= 4 { out.shadow_spread = parse_f64(split(nums_str, " ", 3)) }
+    return out
+}
+
+fn parse_filter_into(st: ComputedStyle, raw: string) -> ComputedStyle {
+    let mut out = st
+    let s = lower(trim(raw))
+    if is_empty(s) || eq(s, "none") { return out }
+    let n = len(s)
+    let mut i: i64 = 0
+    while i < n {
+        let lp = find_from(s, "(", i)
+        if lp < 0 { break }
+        let rp = find_from(s, ")", lp + 1)
+        if rp < 0 { break }
+        let fn_name = trim(sub(s, i, lp))
+        let arg = trim(sub(s, lp + 1, rp))
+        i = rp + 1
+        let val = if ends_with(arg, "%") { parse_f64(sub(arg, 0, len(arg) - 1)) / 100.0 } else { parse_f64(arg) }
+        if eq(fn_name, "blur") { out.filter_blur = parse_f64(arg) }
+        else if eq(fn_name, "brightness") { out.filter_brightness = val }
+        else if eq(fn_name, "contrast") { out.filter_contrast = val }
+        else if eq(fn_name, "saturate") { out.filter_saturate = val }
+        else if eq(fn_name, "grayscale") { out.filter_grayscale = val }
+        else if eq(fn_name, "invert") { out.filter_invert = val }
+    }
+    return out
+}
+
+fn parse_box_4(val: string, base: f64, vw: f64, vh: f64, fsz: f64, idx: i64) -> f64 {
+    let mut s = trim(val)
+    while contains(s, "  ") { s = replace(s, "  ", " ") }
+    let c = split_count(s, " ")
+    let pick = if c == 1 { 0 }
+        else if c == 2 { if idx == 0 || idx == 2 { 0 } else { 1 } }
+        else if c == 3 { if idx == 0 { 0 } else if idx == 1 || idx == 3 { 1 } else { 2 } }
+        else { idx }
+    return parse_length(split(s, " ", pick), base, vw, vh, fsz)
+}
+
+export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars: Dict<string>, vw: f64, vh: f64) -> ComputedStyle {
+    let mut out = st
+    let prop = lower(trim(prop_raw))
+    let mut val = trim(resolve_vars(val_raw, vars))
+    // Strip !important
+    if contains(lower(val), "!important") {
+        let imp = find(lower(val), "!important")
+        val = trim(sub(val, 0, imp))
+    }
+    if is_empty(prop) || is_empty(val) { return out }
+    let vl = lower(val)
+
+    if eq(prop, "display") { out.display = vl }
+    else if eq(prop, "position") { out.position = vl }
+    else if eq(prop, "left") { out.has_left = true; out.left = parse_length(val, vw, vw, vh, out.font_size) }
+    else if eq(prop, "top") { out.has_top = true; out.top = parse_length(val, vh, vw, vh, out.font_size) }
+    else if eq(prop, "right") { out.has_right = true; out.right = parse_length(val, vw, vw, vh, out.font_size) }
+    else if eq(prop, "bottom") { out.has_bottom = true; out.bottom = parse_length(val, vh, vw, vh, out.font_size) }
+    else if eq(prop, "inset") {
+        let v = parse_length(val, vw, vw, vh, out.font_size)
+        out.has_left = true; out.left = v
+        out.has_top = true; out.top = v
+        out.has_right = true; out.right = v
+        out.has_bottom = true; out.bottom = v
+    }
+    else if eq(prop, "width") {
+        if !eq(vl, "auto") { out.has_width = true; out.width = parse_length(val, vw, vw, vh, out.font_size) }
+    }
+    else if eq(prop, "height") {
+        if !eq(vl, "auto") { out.has_height = true; out.height = parse_length(val, vh, vw, vh, out.font_size) }
+    }
+    else if eq(prop, "padding") {
+        out.pad_t = parse_box_4(val, vw, vw, vh, out.font_size, 0)
+        out.pad_r = parse_box_4(val, vw, vw, vh, out.font_size, 1)
+        out.pad_b = parse_box_4(val, vw, vw, vh, out.font_size, 2)
+        out.pad_l = parse_box_4(val, vw, vw, vh, out.font_size, 3)
+    }
+    else if eq(prop, "padding-top") { out.pad_t = parse_length(val, vh, vw, vh, out.font_size) }
+    else if eq(prop, "padding-right") { out.pad_r = parse_length(val, vw, vw, vh, out.font_size) }
+    else if eq(prop, "padding-bottom") { out.pad_b = parse_length(val, vh, vw, vh, out.font_size) }
+    else if eq(prop, "padding-left") { out.pad_l = parse_length(val, vw, vw, vh, out.font_size) }
+    else if eq(prop, "margin") {
+        out.mar_t = parse_box_4(val, vw, vw, vh, out.font_size, 0)
+        out.mar_r = parse_box_4(val, vw, vw, vh, out.font_size, 1)
+        out.mar_b = parse_box_4(val, vw, vw, vh, out.font_size, 2)
+        out.mar_l = parse_box_4(val, vw, vw, vh, out.font_size, 3)
+    }
+    else if eq(prop, "margin-top") { out.mar_t = parse_length(val, vh, vw, vh, out.font_size) }
+    else if eq(prop, "margin-right") { out.mar_r = parse_length(val, vw, vw, vh, out.font_size) }
+    else if eq(prop, "margin-bottom") { out.mar_b = parse_length(val, vh, vw, vh, out.font_size) }
+    else if eq(prop, "margin-left") { out.mar_l = parse_length(val, vw, vw, vh, out.font_size) }
+    else if eq(prop, "flex-direction") { out.flex_dir = vl }
+    else if eq(prop, "justify-content") { out.justify = vl }
+    else if eq(prop, "align-items") { out.align_items = vl }
+    else if eq(prop, "gap") || eq(prop, "row-gap") || eq(prop, "column-gap") {
+        out.gap = parse_length(split(val, " ", 0), vw, vw, vh, out.font_size)
+    }
+    else if eq(prop, "flex") || eq(prop, "flex-grow") {
+        out.flex_grow = parse_f64(split(val, " ", 0))
+    }
+    else if eq(prop, "grid-template-columns") {
+        if starts_with(vl, "repeat(") {
+            let inner = sub(vl, 7, len(vl) - 1)
+            out.grid_cols = to_i64(parse_f64(trim(split(inner, ",", 0))))
+        } else {
+            let mut s = vl
+            while contains(s, "  ") { s = replace(s, "  ", " ") }
+            out.grid_cols = split_count(s, " ")
+        }
+    }
+    else if eq(prop, "background") || eq(prop, "background-color") || eq(prop, "background-image") {
+        if contains(vl, "linear-gradient(") {
+            out.bg_grad_kind = 1
+            out.bg_grad_angle = parse_linear_gradient_angle(val)
+            out.bg_grad_stops = parse_gradient_stops(val)
+        } else if contains(vl, "radial-gradient(") {
+            out.bg_grad_kind = 2
+            out.bg_grad_stops = parse_gradient_stops(val)
+        } else {
+            let c = parse_color(val)
+            if c >= 0 {
+                out.bg_rgba = c
+                if eq(prop, "background") { out.bg_grad_kind = 0 }
+            }
+        }
+    }
+    else if eq(prop, "color") {
+        let c = parse_color(val)
+        if c >= 0 { out.color_rgba = c }
+    }
+    else if eq(prop, "font-family") {
+        out.font_family = replace(replace(val, "'", ""), "\"", "")
+    }
+    else if eq(prop, "font-size") {
+        out.font_size = parse_length(val, 16.0, vw, vh, 16.0)
+    }
+    else if eq(prop, "font-weight") {
+        if eq(vl, "bold") { out.font_weight = 700 }
+        else if eq(vl, "normal") { out.font_weight = 400 }
+        else { out.font_weight = to_i64(parse_f64(val)) }
+    }
+    else if eq(prop, "line-height") {
+        let lh = parse_f64(val)
+        if ends_with(vl, "px") && out.font_size > 0.0 { out.line_height = lh / out.font_size }
+        else if lh > 0.0 { out.line_height = lh }
+    }
+    else if eq(prop, "letter-spacing") {
+        out.letter_spacing = parse_length(val, out.font_size, vw, vh, out.font_size)
+    }
+    else if eq(prop, "text-align") {
+        if eq(vl, "center") { out.text_align = 1 }
+        else if eq(vl, "right") { out.text_align = 2 }
+        else { out.text_align = 0 }
+    }
+    else if eq(prop, "text-transform") {
+        if eq(vl, "uppercase") { out.text_transform = 1 }
+        else if eq(vl, "lowercase") { out.text_transform = 2 }
+        else { out.text_transform = 0 }
+    }
+    else if eq(prop, "border") {
+        if eq(vl, "none") || eq(vl, "0") {
+            out.border_w = 0.0; out.border_rgba = 0
+        } else {
+            let bw = parse_f64(split(val, " ", 0))
+            if bw > 0.0 { out.border_w = bw }
+            // Color is usually after "solid"
+            let sp2 = find(val, "solid ")
+            let col_part = if sp2 >= 0 { trim(slice(val, sp2 + 6)) } else { trim(split(val, " ", split_count(val, " ") - 1)) }
+            let bc = parse_color(col_part)
+            if bc >= 0 { out.border_rgba = bc }
+        }
+    }
+    else if eq(prop, "border-width") { out.border_w = parse_f64(val) }
+    else if eq(prop, "border-color") {
+        let bc = parse_color(val)
+        if bc >= 0 { out.border_rgba = bc }
+    }
+    else if eq(prop, "border-radius") {
+        if ends_with(vl, "%") {
+            let pct = parse_f64(sub(vl, 0, len(vl) - 1))
+            out.border_radius = if pct >= 50.0 { 9999.0 } else { pct * 2.0 }
+        } else {
+            out.border_radius = parse_length(split(val, " ", 0), 100.0, vw, vh, out.font_size)
+        }
+    }
+    else if eq(prop, "opacity") {
+        out.opacity = f_clamp(parse_f64(val), 0.0, 1.0)
+    }
+    else if eq(prop, "z-index") {
+        out.z_index = to_i64(parse_f64(val))
+    }
+    else if eq(prop, "overflow") || eq(prop, "overflow-x") || eq(prop, "overflow-y") {
+        out.overflow_hidden = eq(vl, "hidden") || eq(vl, "clip")
+    }
+    else if eq(prop, "visibility") {
+        out.visibility_hidden = eq(vl, "hidden")
+    }
+    else if eq(prop, "mix-blend-mode") {
+        if eq(vl, "multiply") { out.mix_blend = 1 }
+        else if eq(vl, "screen") { out.mix_blend = 2 }
+        else if eq(vl, "overlay") { out.mix_blend = 3 }
+        else if eq(vl, "darken") { out.mix_blend = 4 }
+        else if eq(vl, "lighten") { out.mix_blend = 5 }
+        else if eq(vl, "plus-lighter") { out.mix_blend = 6 }
+        else if eq(vl, "difference") { out.mix_blend = 7 }
+        else { out.mix_blend = 0 }
+    }
+    else if eq(prop, "transform") {
+        out = parse_transform_into(out, val, vw, vh)
+    }
+    else if eq(prop, "box-shadow") {
+        out = parse_box_shadow_into(out, val)
+    }
+    else if eq(prop, "filter") {
+        out = parse_filter_into(out, val)
+    }
+    else if eq(prop, "backdrop-filter") || eq(prop, "-webkit-backdrop-filter") {
+        let s = lower(trim(val))
+        let bp = find(s, "blur(")
+        if bp >= 0 {
+            let ep = find_from(s, ")", bp + 5)
+            if ep > bp + 5 {
+                out.backdrop_blur = parse_f64(trim(sub(s, bp + 5, ep)))
+            }
+        } else if eq(s, "none") {
+            out.backdrop_blur = 0.0
+        }
+    }
+    else if eq(prop, "animation") {
+        let mut s = val
+        while contains(s, "  ") { s = replace(s, "  ", " ") }
+        let cnt = split_count(s, " ")
+        if cnt >= 1 { out.anim_name = split(s, " ", 0) }
+        if cnt >= 2 { out.anim_dur = parse_time_sec(split(s, " ", 1)) }
+        let mut k: i64 = 2
+        while k < cnt {
+            let tok = lower(split(s, " ", k))
+            if eq(tok, "infinite") { out.anim_iter = 999999.0 }
+            else if eq(tok, "linear") || eq(tok, "ease") || eq(tok, "ease-in") || eq(tok, "ease-out") || eq(tok, "ease-in-out") || starts_with(tok, "cubic-bezier") {
+                out.anim_ease = tok
+            } else if ends_with(tok, "s") || ends_with(tok, "ms") {
+                out.anim_delay = parse_time_sec(tok)
+            }
+            k = k + 1
+        }
+    }
+    else if eq(prop, "animation-name") { out.anim_name = val }
+    else if eq(prop, "animation-duration") { out.anim_dur = parse_time_sec(val) }
+    else if eq(prop, "animation-delay") { out.anim_delay = parse_time_sec(val) }
+    else if eq(prop, "animation-timing-function") { out.anim_ease = vl }
+    return out
+}
+
+export fn apply_decls_raw(st: ComputedStyle, decls_raw: string, vars: Dict<string>, vw: f64, vh: f64) -> ComputedStyle {
+    if is_empty(decls_raw) { return st }
+    let mut cur = st
+    let cnt = split_count(decls_raw, ";")
+    let mut i: i64 = 0
+    while i < cnt {
+        let item = trim(split(decls_raw, ";", i))
+        let col = find(item, ":")
+        if col > 0 {
+            let prop = sub(item, 0, col)
+            let val = slice(item, col + 1)
+            cur = apply_decl(cur, prop, val, vars, vw, vh)
+        }
+        i = i + 1
+    }
+    return cur
+}
+
+/// Evaluate `@keyframes` animation at `time_sec` and interpolate opacity + transform + position + color.
+fn apply_keyframe_anim(st: ComputedStyle, sheet: Stylesheet, time_sec: f64, vw: f64, vh: f64) -> ComputedStyle {
+    if is_empty(st.anim_name) || st.anim_dur <= 0.0 { return st }
+    let nkf = sheet.keyframes.len()
+    let mut stops_raw = ""
+    let mut ki: i64 = 0
+    while ki < nkf {
+        let kf = sheet.keyframes.get(ki)
+        if eq(kf.name, st.anim_name) {
+            stops_raw = kf.stops_raw
+            break
+        }
+        ki = ki + 1
+    }
+    if is_empty(stops_raw) { return st }
+
+    let elapsed = time_sec - st.anim_delay
+    let mut prog = if elapsed <= 0.0 { 0.0 } else { elapsed / st.anim_dur }
+    if prog > 1.0 {
+        if st.anim_iter > 1.5 {
+            prog = prog - f_floor(prog)
+        } else {
+            prog = 1.0
+        }
+    }
+    let eased = ease_eval(st.anim_ease, prog)
+
+    // Parse stops inside stops_raw: `0% { ... } 50% { ... } 100% { ... }`
+    let pcts = List<f64>.new()
+    let bodies = List<string>.new()
+    let sn = len(stops_raw)
+    let mut pos: i64 = 0
+    while pos < sn {
+        let lb = find_from(stops_raw, "{", pos)
+        if lb < 0 { break }
+        let rb = find_from(stops_raw, "}", lb + 1)
+        if rb < 0 { break }
+        let h = lower(trim(sub(stops_raw, pos, lb)))
+        let b = trim(sub(stops_raw, lb + 1, rb))
+        pos = rb + 1
+        let pct = if eq(h, "from") { 0.0 }
+            else if eq(h, "to") { 1.0 }
+            else if ends_with(h, "%") { parse_f64(sub(h, 0, len(h) - 1)) / 100.0 }
+            else { parse_f64(h) }
+        pcts.push(pct)
+        bodies.push(b)
+    }
+    let m = pcts.len()
+    if m == 0 { return st }
+
+    let mut lo: i64 = 0
+    let mut hi: i64 = m - 1
+    let mut k: i64 = 0
+    while k < m {
+        if pcts.get(k) <= eased { lo = k }
+        if pcts.get(k) >= eased && k < hi { hi = k }
+        k = k + 1
+    }
+    let s_lo = apply_decls_raw(st, bodies.get(lo), sheet.vars, vw, vh)
+    if lo == hi { return s_lo }
+    let s_hi = apply_decls_raw(st, bodies.get(hi), sheet.vars, vw, vh)
+    let span = pcts.get(hi) - pcts.get(lo)
+    let f = if span > 0.0001 { f_clamp((eased - pcts.get(lo)) / span, 0.0, 1.0) } else { 1.0 }
+
+    let mut out = s_lo
+    out.opacity = lerp(s_lo.opacity, s_hi.opacity, f)
+    out.tx = lerp(s_lo.tx, s_hi.tx, f)
+    out.ty = lerp(s_lo.ty, s_hi.ty, f)
+    out.sx = lerp(s_lo.sx, s_hi.sx, f)
+    out.sy = lerp(s_lo.sy, s_hi.sy, f)
+    out.rot_rad = lerp(s_lo.rot_rad, s_hi.rot_rad, f)
+    if s_lo.has_left || s_hi.has_left { out.has_left = true; out.left = lerp(s_lo.left, s_hi.left, f) }
+    if s_lo.has_top || s_hi.has_top { out.has_top = true; out.top = lerp(s_lo.top, s_hi.top, f) }
+    if s_lo.has_width || s_hi.has_width { out.has_width = true; out.width = lerp(s_lo.width, s_hi.width, f) }
+    if s_lo.has_height || s_hi.has_height { out.has_height = true; out.height = lerp(s_lo.height, s_hi.height, f) }
+    return out
+}
+
+/// Precompute base static cascaded styles ONCE per page load (avoids O(N*R) selector matching on every frame!).
+export fn compute_base_styles(doc: Document, sheet: Stylesheet, vw: f64, vh: f64) -> List<ComputedStyle> {
+    let n = doc.nodes.len()
+    let styles = List<ComputedStyle>.new()
+    let nrules = sheet.rules.len()
+
+    let mut i: i64 = 0
+    while i < n {
+        let nd = doc.nodes.get(i)
+        let mut st = default_style(nd.tag)
+
+        if nd.parent >= 0 && nd.parent < styles.len() {
+            let pst = styles.get(nd.parent)
+            st.color_rgba = pst.color_rgba
+            st.font_family = pst.font_family
+            if !eq(nd.tag, "h1") && !eq(nd.tag, "h2") && !eq(nd.tag, "h3") {
+                st.font_size = pst.font_size
+                st.font_weight = pst.font_weight
+            }
+            st.line_height = pst.line_height
+            st.letter_spacing = pst.letter_spacing
+            st.text_align = pst.text_align
+            st.text_transform = pst.text_transform
+        }
+
+        if !nd.is_text && i > 0 {
+            let mut tier: i64 = 0
+            while tier < 3 {
+                let mut ri: i64 = 0
+                while ri < nrules {
+                    let rule = sheet.rules.get(ri)
+                    let r_tier = if rule.specificity >= 100 { 2 } else if rule.specificity >= 10 { 1 } else { 0 }
+                    if r_tier == tier && match_selector(doc, i, rule.selector) {
+                        st = apply_decls_raw(st, rule.decls_raw, sheet.vars, vw, vh)
+                    }
+                    ri = ri + 1
+                }
+                tier = tier + 1
+            }
+
+            if !is_empty(nd.style_inline) {
+                st = apply_decls_raw(st, nd.style_inline, sheet.vars, vw, vh)
+            }
+        }
+        styles.push(st)
+        i = i + 1
+    }
+    return styles
+}
+
+/// Fast per-frame style update from cached `base_styles` (only evaluates `@keyframes`, JS mutations, and time windows!).
+export fn compute_frame_styles(doc: Document, sheet: Stylesheet, base_styles: List<ComputedStyle>, time_sec: f64, vw: f64, vh: f64) -> List<ComputedStyle> {
+    let n = doc.nodes.len()
+    let styles = List<ComputedStyle>.new()
+    let mut i: i64 = 0
+    while i < n {
+        let nd = doc.nodes.get(i)
+        let mut st = base_styles.get(i)
+        if !nd.is_text && i > 0 {
+            if !is_empty(st.anim_name) {
+                st = apply_keyframe_anim(st, sheet, time_sec, vw, vh)
+            }
+            if !is_empty(nd.style_js) {
+                st = apply_decls_raw(st, nd.style_js, sheet.vars, vw, vh)
+            }
+            if nd.has_time_window {
+                let end_t = nd.data_start + nd.data_duration
+                if time_sec < nd.data_start || time_sec > end_t {
+                    st.display = "none"
+                }
+            }
+        }
+        styles.push(st)
+        i = i + 1
+    }
+    return styles
+}
+
+/// Compute cascaded styles for every node in `doc` at `time_sec`.
+export fn compute_styles(doc: Document, sheet: Stylesheet, time_sec: f64, vw: f64, vh: f64) -> List<ComputedStyle> {
+    let base = compute_base_styles(doc, sheet, vw, vh)
+    return compute_frame_styles(doc, sheet, base, time_sec, vw, vh)
+}

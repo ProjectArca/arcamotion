@@ -1,0 +1,139 @@
+/// JavaScriptCore DOM Bridge: syncs Arca DOM -> JSC, loads GSAP/HyperFrames scripts,
+/// and applies compact per-frame `seek(t)` mutations back onto the Arca DOM.
+
+import {
+    len, is_empty, eq, trim, starts_with, contains,
+    find, slice, sub, split, split_count, replace, to_string
+} from "std/string"
+import { read_text } from "raster"
+import { JsVm, jsc_create, jsc_set_base_dir, jsc_eval, jsc_eval_ok, jsc_call_seek, jsc_last_error, jsc_destroy } from "jsc"
+import { Document, DomNode, get_attr, node_direct_text } from "@/dom/html"
+import { prelude_js_source } from "@/js/prelude"
+
+fn js_escape(s: string) -> string {
+    let mut r = replace(s, "\\", "\\\\")
+    r = replace(r, "\"", "\\\"")
+    r = replace(r, "\n", "\\n")
+    r = replace(r, "\r", "")
+    return r
+}
+
+fn resolve_path(base_dir: string, rel: string) -> string {
+    if starts_with(rel, "/") || is_empty(base_dir) { return rel }
+    let clean = if starts_with(rel, "./") { slice(rel, 2) } else { rel }
+    return base_dir + "/" + clean
+}
+
+/// Initialize a JSC VM for `doc`, populate mirrored DOM nodes, inject variables, and execute page scripts.
+export fn js_boot(doc: Document, vars_json: string) -> JsVm needs { Fs, Stdio } {
+    let vm = jsc_create()
+    jsc_set_base_dir(vm, doc.base_dir)
+    jsc_eval_ok(vm, prelude_js_source(), "prelude.js")
+    jsc_eval_ok(vm, "__arca_set_viewport(" + to_string(doc.width) + "," + to_string(doc.height) + ");", "vp.js")
+
+    if !is_empty(vars_json) {
+        jsc_eval_ok(vm, "globalThis.__variables = " + vars_json + "; globalThis.HF_VARIABLES = globalThis.__variables;", "vars.js")
+    }
+
+    // Mirror all element nodes into JSC DOM in one batched init script
+    let n = doc.nodes.len()
+    let mut init_js = ""
+    let mut i: i64 = 1
+    while i < n {
+        let nd = doc.nodes.get(i)
+        if !nd.is_text {
+            let txt = node_direct_text(doc, i)
+            let w_attr = get_attr(nd.attrs, "width")
+            let h_attr = get_attr(nd.attrs, "height")
+            let nw = if !is_empty(w_attr) { to_i64(parse_f64(w_attr)) } else { doc.width }
+            let nh = if !is_empty(h_attr) { to_i64(parse_f64(h_attr)) } else { doc.height }
+            let line = "__arca_add_node(" + to_string(nd.id) + "," + to_string(nd.parent)
+                + ",\"" + js_escape(nd.tag) + "\",\"" + js_escape(nd.dom_id)
+                + "\",\"" + js_escape(nd.classes) + "\",\"" + js_escape(txt)
+                + "\",\"" + js_escape(nd.style_inline) + "\"," + to_string(nw) + "," + to_string(nh) + ");\n"
+            init_js = init_js + line
+            if len(init_js) > 32000 {
+                jsc_eval_ok(vm, init_js, "dom_init.js")
+                init_js = ""
+            }
+        }
+        i = i + 1
+    }
+    if !is_empty(init_js) {
+        jsc_eval_ok(vm, init_js, "dom_init.js")
+    }
+
+    // Execute external and inline <script> tags in document order
+    let ns = doc.scripts.len()
+    let mut si: i64 = 0
+    while si < ns {
+        let sc = doc.scripts.get(si)
+        if !is_empty(sc.src) {
+            if !starts_with(sc.src, "http://") && !starts_with(sc.src, "https://") {
+                let p = resolve_path(doc.base_dir, sc.src)
+                let code = read_text(p)
+                if !is_empty(code) {
+                    if !jsc_eval_ok(vm, code, sc.src) {
+                        println("[js-err " + sc.src + "] " + jsc_last_error(vm))
+                    }
+                }
+            }
+        } else if !is_empty(trim(sc.inline_code)) {
+            if !jsc_eval_ok(vm, sc.inline_code, "inline_" + to_string(si) + ".js") {
+                println("[js-err inline] " + jsc_last_error(vm))
+            }
+        }
+        si = si + 1
+    }
+
+    return vm
+}
+
+/// Seek JS timelines / GSAP / Canvas 2D to `time_sec` and apply all dirty mutations directly onto `doc.nodes`.
+export fn js_seek_and_apply(vm: JsVm, doc: Document, time_sec: f64) needs { Fs, Stdio } {
+    if vm.handle <= 0 { return }
+    let diff = jsc_call_seek(vm, time_sec)
+    if is_empty(diff) { return }
+
+    // Single-pass forward scan (avoids quadratic split() re-scanning & full replace() copy on canvas payloads)
+    let total_len = len(diff)
+    let mut pos: i64 = 0
+    while pos < total_len {
+        let rest_all = slice(diff, pos)
+        let nl = find(rest_all, "\n")
+        let line = if nl >= 0 { sub(rest_all, 0, nl) } else { rest_all }
+        pos = if nl >= 0 { pos + nl + 1 } else { total_len }
+        if len(line) >= 4 {
+            let p1 = find(line, "|")
+            if p1 == 1 {
+                let kind = sub(line, 0, 1)
+                let rest = slice(line, 2)
+                let p2 = find(rest, "|")
+                if p2 > 0 {
+                    let nid = to_i64(parse_f64(sub(rest, 0, p2)))
+                    let payload = slice(rest, p2 + 1)
+                    if nid >= 0 && nid < doc.nodes.len() {
+                        let mut nd = doc.nodes.get(nid)
+                        if eq(kind, "S") {
+                            nd.style_js = payload
+                            doc.nodes.set(nid, nd)
+                        } else if eq(kind, "T") {
+                            nd.text_js = payload
+                            nd.has_text_js = true
+                            doc.nodes.set(nid, nd)
+                        } else if eq(kind, "C") {
+                            nd.canvas_cmds = payload
+                            doc.nodes.set(nid, nd)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export fn js_close(vm: JsVm) needs { Stdio } {
+    if vm.handle > 0 {
+        jsc_destroy(vm)
+    }
+}

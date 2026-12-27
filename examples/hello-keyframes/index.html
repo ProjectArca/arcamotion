@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hello Keyframes</title>
+<style>
+  :root {
+    --bg-a: #0a0c16;
+    --bg-b: #161d36;
+    --accent: #6366f1;
+    --mint: #10b981;
+    --ink: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1280px;
+    height: 720px;
+    background: linear-gradient(135deg, var(--bg-a), var(--bg-b));
+    font-family: sans-serif;
+    color: var(--ink);
+    overflow: hidden;
+  }
+  .stage {
+    position: absolute;
+    left: 0; top: 0; width: 1280px; height: 720px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 28px;
+  }
+  .card {
+    width: 920px;
+    height: 380px;
+    background: rgba(20, 26, 44, 0.92);
+    border: 2px solid rgba(99, 102, 241, 0.55);
+    border-radius: 28px;
+    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.55);
+    padding: 48px 56px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 20px;
+    animation: rise 1.8s ease-out;
+  }
+  .pill {
+    width: 240px;
+    height: 36px;
+    background: rgba(99, 102, 241, 0.25);
+    border: 1px solid #818cf8;
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #c7d2fe;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .title {
+    font-size: 62px;
+    font-weight: 800;
+    color: var(--ink);
+    letter-spacing: -1.5px;
+  }
+  .sub {
+    font-size: 24px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .bar-track {
+    width: 780px;
+    height: 14px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    width: 780px;
+    height: 14px;
+    background: linear-gradient(90deg, #6366f1, #10b981);
+    border-radius: 7px;
+    animation: grow 4.5s ease-in-out;
+  }
+  .orb {
+    position: absolute;
+    left: 1020px;
+    top: 84px;
+    width: 140px;
+    height: 140px;
+    animation: spin 5s linear;
+  }
+  @keyframes rise {
+    0% { opacity: 0; transform: translateY(48px) scale(0.95); }
+    100% { opacity: 1; transform: translateY(0px) scale(1); }
+  }
+  @keyframes grow {
+    0% { width: 40px; }
+    100% { width: 780px; }
+  }
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+</style>
+</head>
+<body>
+  <div id="root" data-composition-id="hello-keyframes" data-width="1280" data-height="720" data-fps="30" data-duration="5" class="stage">
+    <svg class="orb" viewBox="0 0 140 140" width="140" height="140">
+      <circle cx="70" cy="70" r="56" fill="none" stroke="#6366f1" stroke-width="6" />
+      <path d="M 70 18 L 114 96 L 26 96 Z" fill="#10b981" opacity="0.85" />
+    </svg>
+    <div class="card">
+      <div class="pill">HTML5 + CSS3 + SVG</div>
+      <div class="title">ArcaMotion Engine</div>
+      <div class="sub">Zero Chromium. Native ARM64 NEON + CoreText + Pure Arca v2.</div>
+      <div class="bar-track"><div class="bar-fill"></div></div>
+    </div>
+  </div>
+</body>
+</html>

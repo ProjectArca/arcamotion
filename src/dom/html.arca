@@ -1,0 +1,431 @@
+/// Pure sans-I/O HTML5 & SVG tokenizer/DOM tree builder (flat arena with O(1) sibling/child links).
+
+import { List } from "std/list"
+import { Dict } from "std/dict"
+import {
+    len, is_empty, eq, trim, contains, starts_with, ends_with,
+    find, find_from, rfind, sub, slice, replace, lower
+} from "std/string"
+
+export struct DomNode {
+    id: i64,
+    parent: i64,
+    first_child: i64,
+    last_child: i64,
+    next_sibling: i64,
+    is_text: bool,
+    tag: string,
+    dom_id: string,
+    classes: string,
+    style_inline: string,
+    style_js: string,
+    text: string,
+    text_js: string,
+    has_text_js: bool,
+    attrs: string,
+    src: string,
+    data_start: f64,
+    data_duration: f64,
+    has_time_window: bool,
+    canvas_cmds: string,
+    img_handle: i64
+}
+
+export struct ScriptEntry {
+    src: string,
+    inline_code: string
+}
+
+export struct Document {
+    nodes: List<DomNode>,
+    css_raw: string,
+    css_links: List<string>,
+    scripts: List<ScriptEntry>,
+    comp_id: string,
+    width: i64,
+    height: i64,
+    fps: i64,
+    duration: f64,
+    base_dir: string
+}
+
+export fn decode_entities(s: string) -> string {
+    if !contains(s, "&") { return s }
+    let mut r = replace(s, "&amp;", "&")
+    r = replace(r, "&lt;", "<")
+    r = replace(r, "&gt;", ">")
+    r = replace(r, "&quot;", "\"")
+    r = replace(r, "&apos;", "'")
+    r = replace(r, "&#39;", "'")
+    r = replace(r, "&nbsp;", " ")
+    r = replace(r, "&mdash;", "—")
+    r = replace(r, "&ndash;", "–")
+    r = replace(r, "&rarr;", "->")
+    r = replace(r, "&middot;", "·")
+    return r
+}
+
+/// Extract attribute value by name (case-insensitive) from raw tag attribute string.
+export fn get_attr(attrs_raw: string, attr_name: string) -> string {
+    let n = len(attrs_raw)
+    if n == 0 { return "" }
+    let target = lower(attr_name)
+    let mut i: i64 = 0
+    while i < n {
+        // skip whitespace
+        while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
+        if i >= n { break }
+        let name_start = i
+        while i < n {
+            let ch = sub(attrs_raw, i, i + 1)
+            if eq(ch, "=") || eq(ch, "/") || eq(ch, ">") || is_ws(ch) { break }
+            i = i + 1
+        }
+        let key = lower(sub(attrs_raw, name_start, i))
+        while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
+        let mut val = ""
+        if i < n && eq(sub(attrs_raw, i, i + 1), "=") {
+            i = i + 1
+            while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
+            if i < n {
+                let q = sub(attrs_raw, i, i + 1)
+                if eq(q, "\"") || eq(q, "'") {
+                    i = i + 1
+                    let vstart = i
+                    let vend = find_from(attrs_raw, q, i)
+                    if vend >= 0 {
+                        val = sub(attrs_raw, vstart, vend)
+                        i = vend + 1
+                    } else {
+                        val = slice(attrs_raw, vstart)
+                        i = n
+                    }
+                } else {
+                    let vstart = i
+                    while i < n && !is_ws(sub(attrs_raw, i, i + 1)) && !eq(sub(attrs_raw, i, i + 1), ">") {
+                        i = i + 1
+                    }
+                    val = sub(attrs_raw, vstart, i)
+                }
+            }
+        }
+        if eq(key, target) {
+            return decode_entities(val)
+        }
+    }
+    return ""
+}
+
+fn is_ws(ch: string) -> bool {
+    return eq(ch, " ") || eq(ch, "\t") || eq(ch, "\n") || eq(ch, "\r")
+}
+
+fn is_void_tag(tag: string) -> bool {
+    return eq(tag, "meta") || eq(tag, "link") || eq(tag, "img") || eq(tag, "br")
+        || eq(tag, "hr") || eq(tag, "input") || eq(tag, "source") || eq(tag, "area")
+        || eq(tag, "base") || eq(tag, "col") || eq(tag, "embed") || eq(tag, "param")
+        || eq(tag, "track") || eq(tag, "wbr")
+}
+
+fn make_node(id: i64, parent: i64, is_text: bool, tag: string) -> DomNode {
+    return DomNode {
+        id: id,
+        parent: parent,
+        first_child: -1,
+        last_child: -1,
+        next_sibling: -1,
+        is_text: is_text,
+        tag: tag,
+        dom_id: "",
+        classes: "",
+        style_inline: "",
+        style_js: "",
+        text: "",
+        text_js: "",
+        has_text_js: false,
+        attrs: "",
+        src: "",
+        data_start: 0.0,
+        data_duration: 0.0,
+        has_time_window: false,
+        canvas_cmds: "",
+        img_handle: 0
+    }
+}
+
+fn append_child(nodes: List<DomNode>, parent_id: i64, child_id: i64) {
+    let mut p = nodes.get(parent_id)
+    if p.first_child < 0 {
+        p.first_child = child_id
+        p.last_child = child_id
+        nodes.set(parent_id, p)
+    } else {
+        let prev_last = p.last_child
+        let mut prev = nodes.get(prev_last)
+        prev.next_sibling = child_id
+        nodes.set(prev_last, prev)
+        p.last_child = child_id
+        nodes.set(parent_id, p)
+    }
+}
+
+/// Collapse repeated ASCII whitespace in text nodes.
+fn collapse_ws(s: string) -> string {
+    let t = trim(s)
+    if is_empty(t) { return "" }
+    let mut r = replace(t, "\r", " ")
+    r = replace(r, "\n", " ")
+    r = replace(r, "\t", " ")
+    while contains(r, "  ") {
+        r = replace(r, "  ", " ")
+    }
+    return r
+}
+
+export fn parse_html(html: string, base_dir: string) -> Document {
+    let nodes = List<DomNode>.new()
+    let css_links = List<string>.new()
+    let scripts = List<ScriptEntry>.new()
+
+    // Node 0 = synthetic document root
+    nodes.push(make_node(0, -1, false, "#document"))
+
+    let stack = List<i64>.new()
+    stack.push(0)
+
+    let mut css_raw = ""
+    let mut comp_id = "main"
+    let mut width: i64 = 1920
+    let mut height: i64 = 1080
+    let mut fps: i64 = 30
+    let mut duration: f64 = 5.0
+    let mut max_end: f64 = 0.0
+
+    let n = len(html)
+    let mut i: i64 = 0
+    while i < n {
+        let lt = find_from(html, "<", i)
+        if lt < 0 {
+            let tail = collapse_ws(decode_entities(slice(html, i)))
+            if !is_empty(tail) {
+                let cur_p = stack.get(stack.len() - 1)
+                let nid = nodes.len()
+                let mut tn = make_node(nid, cur_p, true, "#text")
+                tn.text = tail
+                nodes.push(tn)
+                append_child(nodes, cur_p, nid)
+            }
+            break
+        }
+        if lt > i {
+            let txt = collapse_ws(decode_entities(sub(html, i, lt)))
+            if !is_empty(txt) {
+                let cur_p = stack.get(stack.len() - 1)
+                let nid = nodes.len()
+                let mut tn = make_node(nid, cur_p, true, "#text")
+                tn.text = txt
+                nodes.push(tn)
+                append_child(nodes, cur_p, nid)
+            }
+        }
+        // Check HTML comment <!-- ... -->
+        if starts_with(sub(html, lt, lt + 4), "<!--") {
+            let end_c = find_from(html, "-->", lt + 4)
+            if end_c < 0 { break }
+            i = end_c + 3
+            continue
+        }
+        // Check DOCTYPE or processing instruction
+        let next1 = sub(html, lt + 1, lt + 2)
+        if eq(next1, "!") || eq(next1, "?") {
+            let gt = find_from(html, ">", lt + 2)
+            if gt < 0 { break }
+            i = gt + 1
+            continue
+        }
+        // Find closing '>' respecting quotes
+        let mut gt = lt + 1
+        let mut in_q = ""
+        while gt < n {
+            let ch = sub(html, gt, gt + 1)
+            if !is_empty(in_q) {
+                if eq(ch, in_q) { in_q = "" }
+            } else {
+                if eq(ch, "\"") || eq(ch, "'") { in_q = ch }
+                else if eq(ch, ">") { break }
+            }
+            gt = gt + 1
+        }
+        if gt >= n { break }
+
+        let tag_body = trim(sub(html, lt + 1, gt))
+        i = gt + 1
+        if is_empty(tag_body) { continue }
+
+        // Closing tag </tag>
+        if starts_with(tag_body, "/") {
+            let close_name = lower(trim(slice(tag_body, 1)))
+            let mut k = stack.len() - 1
+            while k > 0 {
+                let sid = stack.get(k)
+                let sn = nodes.get(sid)
+                if eq(sn.tag, close_name) {
+                    while stack.len() > k {
+                        stack.pop()
+                    }
+                    break
+                }
+                k = k - 1
+            }
+            continue
+        }
+
+        // Self-closing?
+        let self_close = ends_with(tag_body, "/")
+        let clean_body = if self_close { trim(sub(tag_body, 0, len(tag_body) - 1)) } else { tag_body }
+
+        // Split tag name and attrs
+        let mut sp: i64 = 0
+        let clen = len(clean_body)
+        while sp < clen && !is_ws(sub(clean_body, sp, sp + 1)) {
+            sp = sp + 1
+        }
+        let tag_name = lower(sub(clean_body, 0, sp))
+        let attrs_raw = if sp < clen { trim(slice(clean_body, sp)) } else { "" }
+
+        // Special raw-text elements: <style> and <script>
+        if eq(tag_name, "style") && !self_close {
+            let lower_rest = lower(slice(html, i))
+            let close_pos = find(lower_rest, "</style>")
+            if close_pos >= 0 {
+                let css_chunk = sub(html, i, i + close_pos)
+                css_raw = css_raw + "\n" + css_chunk
+                i = i + close_pos + 8
+            }
+            continue
+        }
+        if eq(tag_name, "script") {
+            let src_attr = get_attr(attrs_raw, "src")
+            if self_close {
+                if !is_empty(src_attr) {
+                    scripts.push(ScriptEntry { src: src_attr, inline_code: "" })
+                }
+                continue
+            }
+            let lower_rest = lower(slice(html, i))
+            let close_pos = find(lower_rest, "</script>")
+            let mut code = ""
+            if close_pos >= 0 {
+                code = sub(html, i, i + close_pos)
+                i = i + close_pos + 9
+            }
+            scripts.push(ScriptEntry { src: src_attr, inline_code: code })
+            continue
+        }
+
+        // <link rel="stylesheet" href="...">
+        if eq(tag_name, "link") {
+            let rel = lower(get_attr(attrs_raw, "rel"))
+            let href = get_attr(attrs_raw, "href")
+            if eq(rel, "stylesheet") && !is_empty(href) {
+                css_links.push(href)
+            }
+            continue
+        }
+
+        let cur_p = stack.get(stack.len() - 1)
+        let nid = nodes.len()
+        let mut node = make_node(nid, cur_p, false, tag_name)
+        node.dom_id = get_attr(attrs_raw, "id")
+        node.classes = get_attr(attrs_raw, "class")
+        node.style_inline = get_attr(attrs_raw, "style")
+        node.attrs = attrs_raw
+        node.src = get_attr(attrs_raw, "src")
+
+        // HyperFrames composition metadata
+        let d_comp = get_attr(attrs_raw, "data-composition-id")
+        if !is_empty(d_comp) { comp_id = d_comp }
+        let d_w = get_attr(attrs_raw, "data-width")
+        if !is_empty(d_w) {
+            let wv = to_i64(parse_f64(d_w))
+            if wv > 0 { width = wv }
+        }
+        let d_h = get_attr(attrs_raw, "data-height")
+        if !is_empty(d_h) {
+            let hv = to_i64(parse_f64(d_h))
+            if hv > 0 { height = hv }
+        }
+        let d_fps = get_attr(attrs_raw, "data-fps")
+        if !is_empty(d_fps) {
+            let fv = to_i64(parse_f64(d_fps))
+            if fv > 0 { fps = fv }
+        }
+        let d_start = get_attr(attrs_raw, "data-start")
+        let d_dur = get_attr(attrs_raw, "data-duration")
+        if !is_empty(d_start) || !is_empty(d_dur) {
+            let st_v = if !is_empty(d_start) { parse_f64(d_start) } else { 0.0 }
+            let du_v = if !is_empty(d_dur) { parse_f64(d_dur) } else { 0.0 }
+            if !is_empty(d_comp) && du_v > 0.0 {
+                duration = du_v
+            } else {
+                node.data_start = st_v
+                node.data_duration = du_v
+                node.has_time_window = du_v > 0.0
+                if st_v + du_v > max_end { max_end = st_v + du_v }
+            }
+        }
+
+        nodes.push(node)
+        append_child(nodes, cur_p, nid)
+
+        if !self_close && !is_void_tag(tag_name) {
+            stack.push(nid)
+        }
+    }
+
+    if max_end > duration {
+        // Keep composition explicit duration if set; otherwise adopt max clip end
+    }
+
+    return Document {
+        nodes: nodes,
+        css_raw: css_raw,
+        css_links: css_links,
+        scripts: scripts,
+        comp_id: comp_id,
+        width: width,
+        height: height,
+        fps: fps,
+        duration: duration,
+        base_dir: base_dir
+    }
+}
+
+/// Find first node with given tag name (e.g., "body"), or 0 if not found.
+export fn find_tag(doc: Document, tag: string) -> i64 {
+    let n = doc.nodes.len()
+    let mut i: i64 = 0
+    while i < n {
+        let nd = doc.nodes.get(i)
+        if !nd.is_text && eq(nd.tag, tag) { return i }
+        i = i + 1
+    }
+    return 0
+}
+
+/// Collect direct text content of an element.
+export fn node_direct_text(doc: Document, nid: i64) -> string {
+    let nd = doc.nodes.get(nid)
+    if nd.has_text_js { return nd.text_js }
+    let mut out = ""
+    let mut c = nd.first_child
+    while c >= 0 {
+        let ch = doc.nodes.get(c)
+        if ch.is_text {
+            if !is_empty(out) { out = out + " " }
+            out = out + ch.text
+        }
+        c = ch.next_sibling
+    }
+    return out
+}

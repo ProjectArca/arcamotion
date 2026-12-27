@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion 3-Way Benchmark Overview</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1920px;
+    height: 1080px;
+    background: linear-gradient(135deg, #060913 0%, #0c1326 55%, #090e1d 100%);
+    font-family: sans-serif;
+    color: #f8fafc;
+    overflow: hidden;
+  }
+  .glow-a {
+    position: absolute;
+    left: -120px; top: -120px;
+    width: 720px; height: 520px;
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0) 70%);
+  }
+  .glow-b {
+    position: absolute;
+    left: 1260px; top: -80px;
+    width: 760px; height: 540px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.14) 0%, rgba(56, 189, 248, 0) 70%);
+  }
+
+  /* Header */
+  .eyebrow {
+    position: absolute;
+    left: 72px; top: 44px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #38bdf8;
+    letter-spacing: 2.5px;
+  }
+  .title {
+    position: absolute;
+    left: 72px; top: 76px;
+    font-size: 52px;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: -1.2px;
+  }
+  .badge {
+    position: absolute;
+    left: 1476px; top: 58px;
+    width: 372px; height: 48px;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.55);
+    border-radius: 999px;
+    padding: 13px 22px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #34d399;
+    text-align: center;
+    letter-spacing: 1px;
+  }
+  .leg-dot {
+    position: absolute;
+    top: 122px;
+    width: 12px; height: 12px;
+    border-radius: 6px;
+  }
+  .leg-lbl {
+    position: absolute;
+    top: 118px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #cbd5e1;
+  }
+
+  /* Hero KPI cards */
+  .kpi {
+    position: absolute;
+    top: 170px;
+    width: 426px;
+    height: 144px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 20px;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+    padding: 22px 28px;
+  }
+  .kpi-accent {
+    border: 1px solid rgba(52, 211, 153, 0.55);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.92));
+  }
+  .kpi-label { font-size: 14px; font-weight: 700; color: #94a3b8; letter-spacing: 1.4px; }
+  .kpi-val { position: absolute; left: 28px; top: 48px; font-size: 46px; font-weight: 800; color: #f8fafc; letter-spacing: -1px; }
+  .kpi-val-em { color: #34d399; }
+  .kpi-val-sky { color: #38bdf8; }
+  .kpi-sub { position: absolute; left: 28px; top: 106px; font-size: 15px; font-weight: 600; color: #94a3b8; }
+
+  /* Main Chart Panels */
+  .panel {
+    position: absolute;
+    top: 338px;
+    width: 876px;
+    height: 452px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 22px;
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+  }
+  .panel-title {
+    position: absolute;
+    left: 32px; top: 24px;
+    font-size: 18px;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: 0.8px;
+  }
+  .panel-note {
+    position: absolute;
+    left: 600px; top: 26px;
+    width: 244px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #64748b;
+    text-align: right;
+  }
+  .sec-head {
+    position: absolute;
+    left: 32px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #cbd5e1;
+  }
+  .sec-div {
+    position: absolute;
+    left: 32px;
+    top: 240px;
+    width: 812px;
+    height: 1px;
+    background: rgba(148, 163, 184, 0.16);
+  }
+
+  /* Bar row elements */
+  .bar-name {
+    position: absolute;
+    left: 32px;
+    width: 136px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #e2e8f0;
+  }
+  .bar-track {
+    position: absolute;
+    left: 174px;
+    width: 470px;
+    height: 28px;
+    background: rgba(30, 41, 59, 0.9);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .bar-am {
+    height: 28px;
+    background: linear-gradient(90deg, #10b981, #38bdf8);
+    border-radius: 8px;
+  }
+  .bar-bm {
+    height: 28px;
+    background: linear-gradient(90deg, #d97706, #fbbf24);
+    border-radius: 8px;
+  }
+  .bar-hf {
+    height: 28px;
+    background: linear-gradient(90deg, #be123c, #fb7185);
+    border-radius: 8px;
+  }
+  .bar-val {
+    position: absolute;
+    left: 660px;
+    width: 188px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #f8fafc;
+  }
+  .bar-val-am { color: #34d399; }
+  .bar-val-muted { color: #cbd5e1; }
+
+  /* Bottom 3 Feature Cards */
+  .feat {
+    position: absolute;
+    top: 814px;
+    width: 576px;
+    height: 182px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 20px;
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.4);
+  }
+  .feat-tag {
+    position: absolute;
+    left: 28px; top: 22px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #38bdf8;
+    letter-spacing: 1.5px;
+  }
+  .feat-big {
+    position: absolute;
+    left: 28px; top: 50px;
+    font-size: 36px;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: -0.8px;
+  }
+  .feat-line1 {
+    position: absolute;
+    left: 28px; top: 106px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #cbd5e1;
+  }
+  .feat-line2 {
+    position: absolute;
+    left: 28px; top: 134px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #94a3b8;
+  }
+
+  /* Footer */
+  .footer-left {
+    position: absolute;
+    left: 72px; top: 1024px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #64748b;
+  }
+  .footer-right {
+    position: absolute;
+    left: 1140px; top: 1024px;
+    width: 708px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #64748b;
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+<div data-composition-id="benchmark-overview" data-width="1920" data-height="1080" data-fps="30" data-duration="1">
+  <div class="glow-a"></div>
+  <div class="glow-b"></div>
+
+  <!-- Header -->
+  <div class="eyebrow">3-WAY BENCHMARK · APPLE M3 (8 CORE · 8 GB RAM · MACOS 26.3 ARM64)</div>
+  <div class="title">ArcaMotion vs BloodMotion vs HyperFrames</div>
+  <div class="badge">ARCAMOTION 0.1.0 · PURE ARCA V2</div>
+  <div class="leg-dot" style="left: 1480px; background: #10b981;"></div>
+  <div class="leg-lbl" style="left: 1498px;">ArcaMotion</div>
+  <div class="leg-dot" style="left: 1602px; background: #f59e0b;"></div>
+  <div class="leg-lbl" style="left: 1620px;">BloodMotion</div>
+  <div class="leg-dot" style="left: 1732px; background: #f43f5e;"></div>
+  <div class="leg-lbl" style="left: 1750px;">HyperFrames</div>
+
+  <!-- Top 4 KPI Cards -->
+  <div class="kpi kpi-accent" style="left: 72px;">
+    <div class="kpi-label">BINARY SIZE</div>
+    <div class="kpi-val kpi-val-em">270 KB</div>
+    <div class="kpi-sub">27.4x smaller vs BM · >450x vs HF</div>
+  </div>
+  <div class="kpi" style="left: 522px;">
+    <div class="kpi-label">COLD RENDER SPEEDUP</div>
+    <div class="kpi-val kpi-val-sky">1.3x–3.4x</div>
+    <div class="kpi-sub">Up to 95 fps (720p) · 56 fps (1080p)</div>
+  </div>
+  <div class="kpi" style="left: 972px;">
+    <div class="kpi-label">PEAK MEMORY SAVED</div>
+    <div class="kpi-val kpi-val-em">-31% to -50%</div>
+    <div class="kpi-sub">95 MB (720p) · 185 MB (1080p60)</div>
+  </div>
+  <div class="kpi" style="left: 1422px;">
+    <div class="kpi-label">WARM CACHE RE-RENDER</div>
+    <div class="kpi-val kpi-val-sky">565 ms</div>
+    <div class="kpi-sub">4.05x faster vs BloodMotion (2.29s)</div>
+  </div>
+
+  <!-- Left Panel: Cold Render Speed -->
+  <div class="panel" style="left: 72px;">
+    <div class="panel-title">COLD RENDER TIME (NO CACHE)</div>
+    <div class="panel-note">Lower is faster · 3 rounds median</div>
+
+    <!-- Scene 1 -->
+    <div class="sec-head" style="top: 66px;">Scene 1 · hello-keyframes (1280x720 @ 30fps · 150 frames · HTML5 + CSS3 + SVG)</div>
+
+    <div class="bar-name" style="top: 102px; color: #34d399;">ArcaMotion</div>
+    <div class="bar-track" style="top: 98px;"><div class="bar-am" style="width: 138px;"></div></div>
+    <div class="bar-val bar-val-am" style="top: 102px;">2.70s (best 1.57s)</div>
+
+    <div class="bar-name" style="top: 144px;">BloodMotion</div>
+    <div class="bar-track" style="top: 140px;"><div class="bar-bm" style="width: 185px;"></div></div>
+    <div class="bar-val bar-val-muted" style="top: 144px;">3.63s (41 fps)</div>
+
+    <div class="bar-name" style="top: 186px;">HyperFrames</div>
+    <div class="bar-track" style="top: 182px;"><div class="bar-hf" style="width: 470px;"></div></div>
+    <div class="bar-val bar-val-muted" style="top: 186px;">9.22s (16 fps)</div>
+
+    <div class="sec-div"></div>
+
+    <!-- Scene 2 -->
+    <div class="sec-head" style="top: 262px;">Scene 2 · motion-cards (1920x1080 @ 60fps · 600 frames · GSAP 3 + Canvas 2D)</div>
+
+    <div class="bar-name" style="top: 298px; color: #34d399;">ArcaMotion</div>
+    <div class="bar-track" style="top: 294px;"><div class="bar-am" style="width: 171px;"></div></div>
+    <div class="bar-val bar-val-am" style="top: 298px;">15.46s (best 10.76s)</div>
+
+    <div class="bar-name" style="top: 340px;">BloodMotion</div>
+    <div class="bar-track" style="top: 336px;"><div class="bar-bm" style="width: 228px;"></div></div>
+    <div class="bar-val bar-val-muted" style="top: 340px;">20.60s (29 fps)</div>
+
+    <div class="bar-name" style="top: 382px;">HyperFrames</div>
+    <div class="bar-track" style="top: 378px;"><div class="bar-hf" style="width: 470px;"></div></div>
+    <div class="bar-val bar-val-muted" style="top: 382px;">42.41s (14 fps)</div>
+  </div>
+
+  <!-- Right Panel: Memory & Footprint -->
+  <div class="panel" style="left: 972px;">
+    <div class="panel-title">PEAK MEMORY RSS &amp; FOOTPRINT</div>
+    <div class="panel-note">Lower is better · /usr/bin/time -l</div>
+
+    <!-- Memory Scene 2 -->
+    <div class="sec-head" style="top: 66px;">Peak RAM (RSS) · 1080p60 GSAP + Canvas 2D (600 frames)</div>
+
+    <div class="bar-name" style="top: 102px; color: #34d399;">ArcaMotion</div>
+    <div class="bar-track" style="top: 98px;"><div class="bar-am" style="width: 251px;"></div></div>
+    <div class="bar-val bar-val-am" style="top: 102px;">185.0 MB (-47% HF)</div>
+
+    <div class="bar-name" style="top: 144px;">BloodMotion</div>
+    <div class="bar-track" style="top: 140px;"><div class="bar-bm" style="width: 364px;"></div></div>
+    <div class="bar-val bar-val-muted" style="top: 144px;">268.4 MB</div>
+
+    <div class="bar-name" style="top: 186px;">HyperFrames</div>
+    <div class="bar-track" style="top: 182px;"><div class="bar-hf" style="width: 470px;"></div></div>
+    <div class="bar-val bar-val-muted" style="top: 186px;">346.2 MB</div>
+
+    <div class="sec-div"></div>
+
+    <!-- Install Footprint -->
+    <div class="sec-head" style="top: 262px;">Install Footprint (Binary / Runtime Dependencies)</div>
+
+    <div class="bar-name" style="top: 298px; color: #34d399;">ArcaMotion</div>
+    <div class="bar-track" style="top: 294px;"><div class="bar-am" style="width: 8px;"></div></div>
+    <div class="bar-val bar-val-am" style="top: 298px;">270 KB standalone</div>
+
+    <div class="bar-name" style="top: 340px;">BloodMotion</div>
+    <div class="bar-track" style="top: 336px;"><div class="bar-bm" style="width: 88px;"></div></div>
+    <div class="bar-val bar-val-muted" style="top: 340px;">7.4 MB bin / 23 MB</div>
+
+    <div class="bar-name" style="top: 382px;">HyperFrames</div>
+    <div class="bar-track" style="top: 378px;"><div class="bar-hf" style="width: 470px;"></div></div>
+    <div class="bar-val bar-val-muted" style="top: 382px;">123 MB + Chrome</div>
+  </div>
+
+  <!-- Bottom 3 Cards -->
+  <div class="feat" style="left: 72px;">
+    <div class="feat-tag">INCREMENTAL PIECE CACHE (SHELF)</div>
+    <div class="feat-big" style="color: #34d399;">565 ms warm · 75% skip</div>
+    <div class="feat-line1">Warm 1080p60 (600f): 565 ms (31.8 MB) vs BloodMotion 2,288 ms</div>
+    <div class="feat-line2">1-word edit at t &gt;= 8.5s stream-copies 6/8 chunks verbatim</div>
+  </div>
+
+  <div class="feat" style="left: 672px;">
+    <div class="feat-tag">VISUAL PARITY (FFMPEG SSIM)</div>
+    <div class="feat-big" style="color: #38bdf8;">0.948 S1 · 0.932 S2</div>
+    <div class="feat-line1">Chroma SSIM 0.981–0.996 vs BloodMotion &amp; HyperFrames</div>
+    <div class="feat-line2">Output MP4 smaller too: 282 KB vs 609 KB (BM) / 669 KB (HF)</div>
+  </div>
+
+  <div class="feat" style="left: 1272px;">
+    <div class="feat-tag">PURE ARCA V2 + ZERO-FFMPEG DRAFT</div>
+    <div class="feat-big">113 fps Native H.264</div>
+    <div class="feat-line1">0 C files in app · single arca.toml · ARM64 NEON + CoreText + JSC</div>
+    <div class="feat-line2">Verified formats: mp4, --native H.264, webm, mov, gif, png-seq</div>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer-left">github.com/ProjectArca/arcamotion  ·  Rendered natively by ArcaMotion 0.1.0 itself</div>
+  <div class="footer-right">Reproducible suite: bench/run_bench.sh  ·  All tests &amp; capability audits passing</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,371 @@
+/// Pure sans-I/O CSS3 parser: rules, specificity, custom variables (`--var`),
+/// `@font-face`, `@keyframes`, lengths, gradients, transforms, and shadows.
+
+import { List } from "std/list"
+import { Dict } from "std/dict"
+import {
+    len, is_empty, eq, trim, contains, starts_with, ends_with,
+    find, find_from, rfind, sub, slice, split, split_count, replace, lower
+} from "std/string"
+import { parse_color, rgba_to_hex } from "@/geom/index"
+
+export struct CssDecl {
+    prop: string,
+    val: string
+}
+
+export struct CssRule {
+    selector: string,
+    specificity: i64,
+    order: i64,
+    decls_raw: string
+}
+
+export struct FontFaceRule {
+    family: string,
+    src_url: string,
+    weight: i64
+}
+
+export struct KeyframeStop {
+    pct: f64,
+    decls_raw: string
+}
+
+export struct KeyframeSet {
+    name: string,
+    stops_raw: string
+}
+
+export struct Stylesheet {
+    rules: List<CssRule>,
+    font_faces: List<FontFaceRule>,
+    keyframes: List<KeyframeSet>,
+    vars: Dict<string>
+}
+
+/// Strip /* ... */ CSS comments.
+export fn strip_css_comments(css: string) -> string {
+    let mut out = ""
+    let n = len(css)
+    let mut i: i64 = 0
+    while i < n {
+        let s = find_from(css, "/*", i)
+        if s < 0 {
+            out = out + slice(css, i)
+            break
+        }
+        if s > i { out = out + sub(css, i, s) }
+        let e = find_from(css, "*/", s + 2)
+        if e < 0 { break }
+        i = e + 2
+    }
+    return out
+}
+
+/// Compute CSS selector specificity (id*100 + class*10 + tag).
+export fn selector_specificity(sel: string) -> i64 {
+    let mut spec: i64 = 0
+    let n = len(sel)
+    let mut i: i64 = 0
+    let mut in_word = false
+    let mut kind: i64 = 0 // 1=tag, 2=class, 3=id
+    while i < n {
+        let ch = sub(sel, i, i + 1)
+        if eq(ch, "#") {
+            spec = spec + 100
+            in_word = true
+            kind = 3
+        } else if eq(ch, ".") {
+            spec = spec + 10
+            in_word = true
+            kind = 2
+        } else if eq(ch, ":") {
+            // pseudo-class counts like class
+            if i + 1 < n && eq(sub(sel, i + 1, i + 2), ":") {
+                i = i + 1
+                spec = spec + 1
+            } else {
+                spec = spec + 10
+            }
+            in_word = true
+            kind = 2
+        } else if eq(ch, " ") || eq(ch, ">") || eq(ch, "+") || eq(ch, "~") || eq(ch, "*") {
+            in_word = false
+            kind = 0
+        } else if !in_word {
+            spec = spec + 1
+            in_word = true
+            kind = 1
+        }
+        i = i + 1
+    }
+    let _ = kind
+    return spec
+}
+
+fn find_matching_brace(s: string, open_pos: i64) -> i64 {
+    let n = len(s)
+    let mut depth: i64 = 0
+    let mut i = open_pos
+    while i < n {
+        let ch = sub(s, i, i + 1)
+        if eq(ch, "{") { depth = depth + 1 }
+        else if eq(ch, "}") {
+            depth = depth - 1
+            if depth == 0 { return i }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn clean_quotes(s: string) -> string {
+    let mut t = trim(s)
+    if len(t) >= 2 && (starts_with(t, "\"") || starts_with(t, "'")) {
+        t = sub(t, 1, len(t) - 1)
+    }
+    return t
+}
+
+fn parse_font_face(body: string) -> FontFaceRule {
+    let mut fam = ""
+    let mut url = ""
+    let mut weight: i64 = 400
+    let cnt = split_count(body, ";")
+    let mut k: i64 = 0
+    while k < cnt {
+        let part = trim(split(body, ";", k))
+        let col = find(part, ":")
+        if col > 0 {
+            let prop = lower(trim(sub(part, 0, col)))
+            let val = trim(slice(part, col + 1))
+            if eq(prop, "font-family") {
+                fam = clean_quotes(val)
+            } else if eq(prop, "font-weight") {
+                if eq(lower(val), "bold") { weight = 700 }
+                else {
+                    let wv = to_i64(parse_f64(val))
+                    if wv > 0 { weight = wv }
+                }
+            } else if eq(prop, "src") {
+                let u = find(val, "url(")
+                if u >= 0 {
+                    let ue = find_from(val, ")", u + 4)
+                    if ue > u + 4 {
+                        url = clean_quotes(sub(val, u + 4, ue))
+                    }
+                }
+            }
+        }
+        k = k + 1
+    }
+    return FontFaceRule { family: fam, src_url: url, weight: weight }
+}
+
+/// Extract `--var: value;` definitions from a declaration block into `vars`.
+fn collect_css_vars(decls_raw: string, vars: Dict<string>) {
+    let cnt = split_count(decls_raw, ";")
+    let mut k: i64 = 0
+    while k < cnt {
+        let part = trim(split(decls_raw, ";", k))
+        if starts_with(part, "--") {
+            let col = find(part, ":")
+            if col > 2 {
+                let vn = trim(sub(part, 0, col))
+                let vv = trim(slice(part, col + 1))
+                vars.set(vn, vv)
+            }
+        }
+        k = k + 1
+    }
+}
+
+export fn parse_css(raw_css: string) -> Stylesheet {
+    let clean = strip_css_comments(raw_css)
+    let rules = List<CssRule>.new()
+    let font_faces = List<FontFaceRule>.new()
+    let keyframes = List<KeyframeSet>.new()
+    let vars = Dict<string>.new()
+
+    let n = len(clean)
+    let mut i: i64 = 0
+    let mut order: i64 = 0
+    while i < n {
+        let lb = find_from(clean, "{", i)
+        if lb < 0 { break }
+        let rb = find_matching_brace(clean, lb)
+        if rb < 0 { break }
+        let head = trim(sub(clean, i, lb))
+        let body = trim(sub(clean, lb + 1, rb))
+        i = rb + 1
+        if is_empty(head) { continue }
+
+        let head_l = lower(head)
+        if starts_with(head_l, "@font-face") {
+            let ff = parse_font_face(body)
+            if !is_empty(ff.family) && !is_empty(ff.src_url) {
+                font_faces.push(ff)
+            }
+            continue
+        }
+        if starts_with(head_l, "@keyframes") || starts_with(head_l, "@-webkit-keyframes") {
+            let sp = find(head, " ")
+            if sp > 0 {
+                let kname = trim(slice(head, sp + 1))
+                keyframes.push(KeyframeSet { name: kname, stops_raw: body })
+            }
+            continue
+        }
+        if starts_with(head_l, "@") {
+            continue
+        }
+
+        // Regular selector list (comma-separated)
+        let scnt = split_count(head, ",")
+        let mut sidx: i64 = 0
+        while sidx < scnt {
+            let sel = trim(split(head, ",", sidx))
+            if !is_empty(sel) {
+                if eq(sel, ":root") || eq(sel, "html") || eq(sel, "body") {
+                    collect_css_vars(body, vars)
+                }
+                rules.push(CssRule {
+                    selector: sel,
+                    specificity: selector_specificity(sel),
+                    order: order,
+                    decls_raw: body
+                })
+                order = order + 1
+            }
+            sidx = sidx + 1
+        }
+    }
+
+    return Stylesheet {
+        rules: rules,
+        font_faces: font_faces,
+        keyframes: keyframes,
+        vars: vars
+    }
+}
+
+/// Resolve CSS `var(--name)` / `var(--name, fallback)` references.
+export fn resolve_vars(val: string, vars: Dict<string>) -> string {
+    if !contains(val, "var(") { return val }
+    let mut cur = val
+    let mut guard: i64 = 0
+    while contains(cur, "var(") && guard < 8 {
+        let p = find(cur, "var(")
+        let e = find_from(cur, ")", p + 4)
+        if e < 0 { break }
+        let inner = trim(sub(cur, p + 4, e))
+        let comma = find(inner, ",")
+        let vname = if comma >= 0 { trim(sub(inner, 0, comma)) } else { inner }
+        let fallback = if comma >= 0 { trim(slice(inner, comma + 1)) } else { "" }
+        let rep = if vars.has(vname) { vars.get(vname) } else { fallback }
+        cur = sub(cur, 0, p) + rep + slice(cur, e + 1)
+        guard = guard + 1
+    }
+    return cur
+}
+
+/// Parse CSS length (`px`, `%`, `vw`, `vh`, `em`, `rem`, plain number) into pixels.
+export fn parse_length(raw: string, base_pct: f64, vw: f64, vh: f64, font_sz: f64) -> f64 {
+    let s = lower(trim(raw))
+    if is_empty(s) || eq(s, "auto") || eq(s, "none") { return 0.0 }
+    if ends_with(s, "px") { return parse_f64(sub(s, 0, len(s) - 2)) }
+    if ends_with(s, "%") { return parse_f64(sub(s, 0, len(s) - 1)) * base_pct / 100.0 }
+    if ends_with(s, "vw") { return parse_f64(sub(s, 0, len(s) - 2)) * vw / 100.0 }
+    if ends_with(s, "vh") { return parse_f64(sub(s, 0, len(s) - 2)) * vh / 100.0 }
+    if ends_with(s, "rem") { return parse_f64(sub(s, 0, len(s) - 3)) * 16.0 }
+    if ends_with(s, "em") { return parse_f64(sub(s, 0, len(s) - 2)) * font_sz }
+    return parse_f64(s)
+}
+
+/// Parse CSS time (`1.5s`, `300ms`) into seconds.
+export fn parse_time_sec(raw: string) -> f64 {
+    let s = lower(trim(raw))
+    if ends_with(s, "ms") { return parse_f64(sub(s, 0, len(s) - 2)) / 1000.0 }
+    if ends_with(s, "s") { return parse_f64(sub(s, 0, len(s) - 1)) }
+    return parse_f64(s)
+}
+
+/// Parse CSS `linear-gradient(...)` into `(angle_deg, stops_str)` for `pkg/raster`.
+export fn parse_linear_gradient_angle(raw: string) -> f64 {
+    let lp = find(raw, "(")
+    let rp = rfind(raw, ")")
+    if lp < 0 || rp <= lp { return 180.0 }
+    let inner = trim(sub(raw, lp + 1, rp))
+    let first = lower(trim(split(inner, ",", 0)))
+    if ends_with(first, "deg") { return parse_f64(sub(first, 0, len(first) - 3)) }
+    if eq(first, "to right") { return 90.0 }
+    if eq(first, "to left") { return 270.0 }
+    if eq(first, "to top") { return 0.0 }
+    if eq(first, "to bottom") { return 180.0 }
+    if eq(first, "to bottom right") { return 135.0 }
+    if eq(first, "to top right") { return 45.0 }
+    return 180.0
+}
+
+/// Split gradient arguments on top-level commas (not inside `rgba(...)`).
+fn split_top_commas(s: string) -> List<string> {
+    let out = List<string>.new()
+    let n = len(s)
+    let mut depth: i64 = 0
+    let mut start: i64 = 0
+    let mut i: i64 = 0
+    while i < n {
+        let ch = sub(s, i, i + 1)
+        if eq(ch, "(") { depth = depth + 1 }
+        else if eq(ch, ")") { depth = depth - 1 }
+        else if eq(ch, ",") && depth == 0 {
+            out.push(trim(sub(s, start, i)))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    if start <= n {
+        let tail = trim(slice(s, start))
+        if !is_empty(tail) { out.push(tail) }
+    }
+    return out
+}
+
+export fn parse_gradient_stops(raw: string) -> string {
+    let lp = find(raw, "(")
+    let rp = rfind(raw, ")")
+    if lp < 0 || rp <= lp { return "" }
+    let inner = trim(sub(raw, lp + 1, rp))
+    let parts = split_top_commas(inner)
+    let np = parts.len()
+    if np < 2 { return "" }
+
+    let first_l = lower(parts.get(0))
+    let start_idx: i64 = if ends_with(first_l, "deg") || starts_with(first_l, "to ") || contains(first_l, "circle") || contains(first_l, "ellipse") || contains(first_l, "at ") { 1 } else { 0 }
+    let count = np - start_idx
+    if count < 2 { return "" }
+
+    let mut stops_out = ""
+    let mut k: i64 = 0
+    while k < count {
+        let item = parts.get(start_idx + k)
+        // Separate color from optional trailing percentage
+        let mut col_str = item
+        let mut pos = to_f64(k) / to_f64(count - 1)
+        let last_sp = rfind(item, " ")
+        if last_sp > 0 {
+            let maybe_pct = trim(slice(item, last_sp + 1))
+            if ends_with(maybe_pct, "%") {
+                pos = parse_f64(sub(maybe_pct, 0, len(maybe_pct) - 1)) / 100.0
+                col_str = trim(sub(item, 0, last_sp))
+            }
+        }
+        let rgba = parse_color(col_str)
+        let safe_rgba = if rgba < 0 { 0 } else { rgba }
+        if !is_empty(stops_out) { stops_out = stops_out + ";" }
+        stops_out = stops_out + f64_to_str(pos) + ":#" + rgba_to_hex(safe_rgba)
+        k = k + 1
+    }
+    return stops_out
+}

@@ -1,0 +1,147 @@
+/// Unified Page Engine: loads HTML + linked CSS + `@font-face` + `<img>` + JavaScriptCore,
+/// seeks to time `t`, runs cascade + layout + paint -> `Scene` display list.
+
+import { List } from "std/list"
+import {
+    is_empty, eq, starts_with, ends_with, rfind, sub, slice
+} from "std/string"
+import { read_text, font_register, load_image, destroy } from "raster"
+import { JsVm } from "jsc"
+import { Document, DomNode, parse_html } from "@/dom/html"
+import { Stylesheet, FontFaceRule, parse_css } from "@/dom/css"
+import { ComputedStyle, compute_base_styles, compute_frame_styles } from "@/dom/style"
+import { LayoutBox, compute_layout } from "@/dom/layout"
+import { paint_document } from "@/dom/paint"
+import { Scene } from "@/gfx/scene"
+import { js_boot, js_seek_and_apply, js_close } from "@/js/bridge"
+
+export struct Page {
+    doc: Document,
+    sheet: Stylesheet,
+    base_styles: List<ComputedStyle>,
+    vm: JsVm,
+    has_scripts: bool,
+    width: i64,
+    height: i64,
+    fps: i64,
+    duration: f64
+}
+
+export fn dirname_of(path: string) -> string {
+    let sl = rfind(path, "/")
+    if sl <= 0 { return "." }
+    return sub(path, 0, sl)
+}
+
+fn resolve_asset(base_dir: string, rel: string) -> string {
+    if starts_with(rel, "/") || is_empty(base_dir) { return rel }
+    let clean = if starts_with(rel, "./") { slice(rel, 2) } else { rel }
+    return base_dir + "/" + clean
+}
+
+/// Open an HTML page (or folder containing `index.html`), register `@font-face`, preload `<img>`, and boot JSC if scripts exist.
+export fn page_open(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string) -> Page needs { Fs, Stdio } {
+    let html_path = if ends_with(input_path, ".html") || ends_with(input_path, ".htm") {
+        input_path
+    } else {
+        input_path + "/index.html"
+    }
+    let base_dir = dirname_of(html_path)
+    let html = read_text(html_path)
+    let mut doc = parse_html(html, base_dir)
+
+    // Load linked external stylesheets
+    let mut all_css = doc.css_raw
+    let nlinks = doc.css_links.len()
+    let mut li: i64 = 0
+    while li < nlinks {
+        let href = doc.css_links.get(li)
+        if !starts_with(href, "http://") && !starts_with(href, "https://") {
+            let css_text = read_text(resolve_asset(base_dir, href))
+            if !is_empty(css_text) {
+                all_css = all_css + "\n" + css_text
+            }
+        }
+        li = li + 1
+    }
+    let sheet = parse_css(all_css)
+
+    // Register @font-face fonts with headless CoreText
+    let nff = sheet.font_faces.len()
+    let mut fi: i64 = 0
+    while fi < nff {
+        let ff = sheet.font_faces.get(fi)
+        if !starts_with(ff.src_url, "http://") && !starts_with(ff.src_url, "https://") {
+            let fpath = resolve_asset(base_dir, ff.src_url)
+            font_register(fpath, ff.family, ff.weight)
+        }
+        fi = fi + 1
+    }
+
+    // Preload local <img> textures via ImageIO
+    let nn = doc.nodes.len()
+    let mut ni: i64 = 0
+    while ni < nn {
+        let mut nd = doc.nodes.get(ni)
+        if eq(nd.tag, "img") && !is_empty(nd.src) && !starts_with(nd.src, "http://") && !starts_with(nd.src, "https://") {
+            let ipath = resolve_asset(base_dir, nd.src)
+            let ih = load_image(ipath)
+            if ih > 0 {
+                nd.img_handle = ih
+                doc.nodes.set(ni, nd)
+            }
+        }
+        ni = ni + 1
+    }
+
+    let w = if width_override > 0 { width_override } else { doc.width }
+    let h = if height_override > 0 { height_override } else { doc.height }
+    let fps = if fps_override > 0 { fps_override } else { doc.fps }
+    doc.width = w
+    doc.height = h
+    doc.fps = fps
+
+    // Precompute base static CSS cascade once per page load
+    let base_styles = compute_base_styles(doc, sheet, to_f64(w), to_f64(h))
+
+    // Boot JavaScriptCore only if the page actually has scripts (fast zero-JS path for pure HTML/CSS!)
+    let has_scripts = doc.scripts.len() > 0
+    let vm = if has_scripts { js_boot(doc, vars_json) } else { JsVm { handle: 0 } }
+
+    return Page {
+        doc: doc,
+        sheet: sheet,
+        base_styles: base_styles,
+        vm: vm,
+        has_scripts: has_scripts,
+        width: w,
+        height: h,
+        fps: fps,
+        duration: doc.duration
+    }
+}
+
+/// Seek the page to `time_sec` and build its complete `Scene` display list.
+export fn page_scene_at(p: Page, time_sec: f64) -> Scene needs { Fs, Stdio } {
+    if p.has_scripts {
+        js_seek_and_apply(p.vm, p.doc, time_sec)
+    }
+    let vw = to_f64(p.width)
+    let vh = to_f64(p.height)
+    let styles = compute_frame_styles(p.doc, p.sheet, p.base_styles, time_sec, vw, vh)
+    let boxes = compute_layout(p.doc, styles, vw, vh)
+    return paint_document(p.doc, styles, boxes, p.width, p.height)
+}
+
+export fn page_close(p: Page) needs { Stdio } {
+    js_close(p.vm)
+    let nn = p.doc.nodes.len()
+    let mut i: i64 = 0
+    while i < nn {
+        let nd = p.doc.nodes.get(i)
+        if nd.img_handle > 0 {
+            destroy(nd.img_handle)
+        }
+        i = i + 1
+    }
+}
