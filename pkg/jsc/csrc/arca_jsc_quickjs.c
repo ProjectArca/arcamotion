@@ -108,6 +108,151 @@ static JSValue qjs_cb_read_file(JSContext *ctx, JSValueConst this_val, int argc,
     return val;
 }
 
+extern int64_t arca_gl_create(int64_t w, int64_t h);
+extern int64_t arca_gl_cmd_i(int64_t gl_h, const char *op, int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5);
+extern void arca_gl_cmd_f(int64_t gl_h, const char *op, int64_t loc, double f0, double f1, double f2, double f3);
+extern int64_t arca_gl_cmd_s(int64_t gl_h, const char *op, int64_t a0, const char *s0, const char *s1);
+extern const char *arca_gl_query_str(int64_t gl_h, const char *op, int64_t a0, int64_t a1);
+extern void arca_gl_cmd_bytes(int64_t gl_h, const char *op, int64_t a0, int64_t a1, int64_t a2, int64_t a3, const void *ptr, size_t nbytes);
+extern int64_t arca_gl_tex_image_file(int64_t gl_h, int64_t target, int64_t level, int64_t int_fmt, int64_t fmt, const char *path);
+extern int64_t arca_gl_tex_image_canvas2d(int64_t gl_h, int64_t target, int64_t level, int64_t int_fmt, int64_t fmt, int64_t w, int64_t h, const char *cmds);
+extern int64_t arca_gl_readback(int64_t gl_h);
+
+static const char *qjs_find_base_dir(JSContext *ctx) {
+    for (int i = 1; i < ARCA_JSC_MAX_CTX; i++) {
+        if (g_qjs_slots[i].in_use && g_qjs_slots[i].ctx == ctx) return g_qjs_slots[i].base_dir;
+    }
+    return "";
+}
+
+static int64_t qjs_i64(JSContext *ctx, JSValue v) {
+    if (JS_IsBool(v)) return JS_ToBool(ctx, v) ? 1 : 0;
+    double d = 0; JS_ToFloat64(ctx, &d, v); return (int64_t)d;
+}
+
+static double qjs_f64(JSContext *ctx, JSValue v) {
+    double d = 0; JS_ToFloat64(ctx, &d, v); return d;
+}
+
+static JSValue qjs_cb_gl_create(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    int64_t w = argc > 0 ? qjs_i64(ctx, argv[0]) : 1;
+    int64_t h = argc > 1 ? qjs_i64(ctx, argv[1]) : 1;
+    return JS_NewInt64(ctx, arca_gl_create(w, h));
+}
+
+static JSValue qjs_cb_gl_i(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 2) return JS_NewInt32(ctx, 0);
+    int64_t h = qjs_i64(ctx, argv[0]);
+    const char *op = JS_ToCString(ctx, argv[1]);
+    int64_t a[6] = {0,0,0,0,0,0};
+    for (int i = 0; i < 6 && i + 2 < argc; i++) a[i] = qjs_i64(ctx, argv[i + 2]);
+    int64_t r = arca_gl_cmd_i(h, op ? op : "", a[0], a[1], a[2], a[3], a[4], a[5]);
+    if (op) JS_FreeCString(ctx, op);
+    return JS_NewInt64(ctx, r);
+}
+
+static JSValue qjs_cb_gl_f(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 3) return JS_UNDEFINED;
+    int64_t h = qjs_i64(ctx, argv[0]);
+    const char *op = JS_ToCString(ctx, argv[1]);
+    int64_t loc = qjs_i64(ctx, argv[2]);
+    double f[4] = {0,0,0,0};
+    for (int i = 0; i < 4 && i + 3 < argc; i++) f[i] = qjs_f64(ctx, argv[i + 3]);
+    arca_gl_cmd_f(h, op ? op : "", loc, f[0], f[1], f[2], f[3]);
+    if (op) JS_FreeCString(ctx, op);
+    return JS_UNDEFINED;
+}
+
+static JSValue qjs_cb_gl_s(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 4) return JS_NewInt32(ctx, -1);
+    int64_t h = qjs_i64(ctx, argv[0]);
+    const char *op = JS_ToCString(ctx, argv[1]);
+    int64_t a0 = qjs_i64(ctx, argv[2]);
+    const char *s0 = JS_ToCString(ctx, argv[3]);
+    int64_t r = arca_gl_cmd_s(h, op ? op : "", a0, s0 ? s0 : "", "");
+    if (op) JS_FreeCString(ctx, op);
+    if (s0) JS_FreeCString(ctx, s0);
+    return JS_NewInt64(ctx, r);
+}
+
+static JSValue qjs_cb_gl_qstr(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 3) return JS_NewString(ctx, "");
+    int64_t h = qjs_i64(ctx, argv[0]);
+    const char *op = JS_ToCString(ctx, argv[1]);
+    int64_t a0 = qjs_i64(ctx, argv[2]);
+    int64_t a1 = argc > 3 ? qjs_i64(ctx, argv[3]) : 0;
+    const char *r = arca_gl_query_str(h, op ? op : "", a0, a1);
+    if (op) JS_FreeCString(ctx, op);
+    return JS_NewString(ctx, r ? r : "");
+}
+
+static JSValue qjs_cb_gl_bytes(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 5) return JS_UNDEFINED;
+    int64_t h = qjs_i64(ctx, argv[0]);
+    const char *op = JS_ToCString(ctx, argv[1]);
+    int64_t a0 = qjs_i64(ctx, argv[2]);
+    int64_t a1 = qjs_i64(ctx, argv[3]);
+    size_t boff = 0, blen = 0, bpe = 0;
+    JSValue ab = JS_GetTypedArrayBuffer(ctx, argv[4], &boff, &blen, &bpe);
+    if (!JS_IsException(ab)) {
+        size_t total = 0;
+        uint8_t *p = JS_GetArrayBuffer(ctx, &total, ab);
+        if (p && blen > 0) arca_gl_cmd_bytes(h, op ? op : "", a0, a1, 0, 0, p + boff, blen);
+        JS_FreeValue(ctx, ab);
+    } else {
+        size_t total = 0;
+        uint8_t *p = JS_GetArrayBuffer(ctx, &total, argv[4]);
+        if (p && total > 0) arca_gl_cmd_bytes(h, op ? op : "", a0, a1, 0, 0, p, total);
+    }
+    if (op) JS_FreeCString(ctx, op);
+    return JS_UNDEFINED;
+}
+
+static JSValue qjs_cb_gl_tex_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 6) return JS_NewInt32(ctx, 0);
+    int64_t h = qjs_i64(ctx, argv[0]);
+    int64_t target = qjs_i64(ctx, argv[1]);
+    int64_t level = qjs_i64(ctx, argv[2]);
+    int64_t ifmt = qjs_i64(ctx, argv[3]);
+    int64_t fmt = qjs_i64(ctx, argv[4]);
+    const char *rel = JS_ToCString(ctx, argv[5]);
+    const char *base = qjs_find_base_dir(ctx);
+    char full[PATH_MAX];
+    if (!rel || rel[0] == '/' || !base[0]) snprintf(full, sizeof(full), "%s", rel ? rel : "");
+    else snprintf(full, sizeof(full), "%s/%s", base, (rel[0]=='.'&&rel[1]=='/') ? rel+2 : rel);
+    if (rel) JS_FreeCString(ctx, rel);
+    return JS_NewInt64(ctx, arca_gl_tex_image_file(h, target, level, ifmt, fmt, full));
+}
+
+static JSValue qjs_cb_gl_tex_c2d(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 8) return JS_NewInt32(ctx, 0);
+    int64_t h = qjs_i64(ctx, argv[0]);
+    int64_t target = qjs_i64(ctx, argv[1]);
+    int64_t level = qjs_i64(ctx, argv[2]);
+    int64_t ifmt = qjs_i64(ctx, argv[3]);
+    int64_t fmt = qjs_i64(ctx, argv[4]);
+    int64_t w = qjs_i64(ctx, argv[5]);
+    int64_t hh = qjs_i64(ctx, argv[6]);
+    const char *cmds = JS_ToCString(ctx, argv[7]);
+    int64_t r = arca_gl_tex_image_canvas2d(h, target, level, ifmt, fmt, w, hh, cmds ? cmds : "");
+    if (cmds) JS_FreeCString(ctx, cmds);
+    return JS_NewInt64(ctx, r);
+}
+
+static JSValue qjs_cb_gl_readback(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    int64_t h = argc > 0 ? qjs_i64(ctx, argv[0]) : 0;
+    return JS_NewInt64(ctx, arca_gl_readback(h));
+}
+
 static JSValue qjs_cb_gc(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     (void)this_val; (void)argc; (void)argv;
     JS_RunGC(JS_GetRuntime(ctx));
@@ -148,6 +293,17 @@ int64_t arca_jsc_create(void) {
 
             /* __arca_gc */
             JS_SetPropertyStr(ctx, global, "__arca_gc", JS_NewCFunction(ctx, qjs_cb_gc, "__arca_gc", 0));
+
+            /* Native WebGL2 bindings */
+            JS_SetPropertyStr(ctx, global, "__arca_gl_create", JS_NewCFunction(ctx, qjs_cb_gl_create, "__arca_gl_create", 2));
+            JS_SetPropertyStr(ctx, global, "__arca_gl_i", JS_NewCFunction(ctx, qjs_cb_gl_i, "__arca_gl_i", 8));
+            JS_SetPropertyStr(ctx, global, "__arca_gl_f", JS_NewCFunction(ctx, qjs_cb_gl_f, "__arca_gl_f", 7));
+            JS_SetPropertyStr(ctx, global, "__arca_gl_s", JS_NewCFunction(ctx, qjs_cb_gl_s, "__arca_gl_s", 4));
+            JS_SetPropertyStr(ctx, global, "__arca_gl_qstr", JS_NewCFunction(ctx, qjs_cb_gl_qstr, "__arca_gl_qstr", 4));
+            JS_SetPropertyStr(ctx, global, "__arca_gl_bytes", JS_NewCFunction(ctx, qjs_cb_gl_bytes, "__arca_gl_bytes", 5));
+            JS_SetPropertyStr(ctx, global, "__arca_gl_tex_file", JS_NewCFunction(ctx, qjs_cb_gl_tex_file, "__arca_gl_tex_file", 6));
+            JS_SetPropertyStr(ctx, global, "__arca_gl_tex_c2d", JS_NewCFunction(ctx, qjs_cb_gl_tex_c2d, "__arca_gl_tex_c2d", 8));
+            JS_SetPropertyStr(ctx, global, "__arca_gl_readback", JS_NewCFunction(ctx, qjs_cb_gl_readback, "__arca_gl_readback", 1));
 
             JS_FreeValue(ctx, global);
 

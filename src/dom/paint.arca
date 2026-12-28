@@ -555,15 +555,19 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             }
         }
 
-        // <canvas> element (commands emitted by JSC prelude)
-        if eq(nd.tag, "canvas") && !is_empty(nd.canvas_cmds) {
-            let cw_a = get_attr(nd.attrs, "width")
-            let ch_a = get_attr(nd.attrs, "height")
-            let cw = if !is_empty(cw_a) { parse_f64(cw_a) } else { bx.w }
-            let ch = if !is_empty(ch_a) { parse_f64(ch_a) } else { bx.h }
-            let sx = if cw > 0.0 { bx.w / cw } else { 1.0 }
-            let sy = if ch > 0.0 { bx.h / ch } else { 1.0 }
-            push_canvas(scene, nd.canvas_cmds, bx.x, bx.y, sx, sy)
+        // <canvas> element (WebGL2 FBO texture or Canvas 2D commands emitted by JS prelude)
+        if eq(nd.tag, "canvas") {
+            if nd.img_handle > 0 {
+                push_image(scene, nd.img_handle, bx.x, bx.y, bx.w, bx.h, 1.0, st.mix_blend)
+            } else if !is_empty(nd.canvas_cmds) {
+                let cw_a = get_attr(nd.attrs, "width")
+                let ch_a = get_attr(nd.attrs, "height")
+                let cw = if !is_empty(cw_a) { parse_f64(cw_a) } else { bx.w }
+                let ch = if !is_empty(ch_a) { parse_f64(ch_a) } else { bx.h }
+                let sx = if cw > 0.0 { bx.w / cw } else { 1.0 }
+                let sy = if ch > 0.0 { bx.h / ch } else { 1.0 }
+                push_canvas(scene, nd.canvas_cmds, bx.x, bx.y, sx, sy)
+            }
         }
 
         // <svg> element

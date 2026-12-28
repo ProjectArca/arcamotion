@@ -2014,6 +2014,26 @@ void arca_raster_exec_canvas_cmds(int64_t h, const char *cmds, double ox, double
         } else if (op == 'H') {
             double rad = fast_f64(&p);
             arca_raster_rotate(h, rad);
+        } else if (op == 'Y') {
+            double a = fast_f64(&p), bv = fast_f64(&p), c = fast_f64(&p);
+            double d = fast_f64(&p), e = fast_f64(&p), f = fast_f64(&p);
+            b->state.a = a * sx; b->state.b = bv * sy;
+            b->state.c = c * sx; b->state.d = d * sy;
+            b->state.tx = ox + e * sx; b->state.ty = oy + f * sy;
+        } else if (op == 'J') {
+            has_circle = 0;
+            const char *ds = p;
+            const char *end = ds;
+            while (*end && *end != '\n' && *end != ';') end++;
+            size_t dlen = (size_t)(end - ds);
+            char *dbuf = (char *)malloc(dlen + 1);
+            if (dbuf) {
+                memcpy(dbuf, ds, dlen); dbuf[dlen] = '\0';
+                arca_raster_path_svg_d(h, dbuf);
+                free(dbuf);
+            }
+            p = end;
+            continue;
         } else if (op == 'X') {
             double x = fast_f64(&p), y = fast_f64(&p), sz = fast_f64(&p);
             while (*p == ' ') p++;

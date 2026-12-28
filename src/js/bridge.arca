@@ -170,6 +170,9 @@ export fn js_apply_diff(doc: Document, diff: string, js_errors: List<string>, qu
                             } else if eq(kind, "C") {
                                 nd.canvas_cmds = payload
                                 doc.nodes.set(nid, nd)
+                            } else if eq(kind, "G") {
+                                nd.img_handle = to_i64(parse_f64(payload))
+                                doc.nodes.set(nid, nd)
                             }
                         }
                     }

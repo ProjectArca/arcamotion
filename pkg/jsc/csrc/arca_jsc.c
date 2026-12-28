@@ -114,6 +114,160 @@ static JSValueRef jsc_cb_read_file(JSContextRef ctx, JSObjectRef fn, JSObjectRef
     return val;
 }
 
+extern int64_t arca_gl_create(int64_t w, int64_t h);
+extern int64_t arca_gl_cmd_i(int64_t gl_h, const char *op, int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5);
+extern void arca_gl_cmd_f(int64_t gl_h, const char *op, int64_t loc, double f0, double f1, double f2, double f3);
+extern int64_t arca_gl_cmd_s(int64_t gl_h, const char *op, int64_t a0, const char *s0, const char *s1);
+extern const char *arca_gl_query_str(int64_t gl_h, const char *op, int64_t a0, int64_t a1);
+extern void arca_gl_cmd_bytes(int64_t gl_h, const char *op, int64_t a0, int64_t a1, int64_t a2, int64_t a3, const void *ptr, size_t nbytes);
+extern int64_t arca_gl_tex_image_file(int64_t gl_h, int64_t target, int64_t level, int64_t int_fmt, int64_t fmt, const char *path);
+extern int64_t arca_gl_tex_image_canvas2d(int64_t gl_h, int64_t target, int64_t level, int64_t int_fmt, int64_t fmt, int64_t w, int64_t h, const char *cmds);
+extern int64_t arca_gl_readback(int64_t gl_h);
+
+static const char *jsc_find_base_dir(JSContextRef ctx) {
+    JSGlobalContextRef gctx = JSContextGetGlobalContext(ctx);
+    for (int i = 1; i < ARCA_JSC_MAX_CTX; i++) {
+        if (g_jsc_slots[i].in_use && g_jsc_slots[i].ctx == gctx) return g_jsc_slots[i].base_dir;
+    }
+    return "";
+}
+
+static void jsc_to_cstr(JSContextRef ctx, JSValueRef v, char *out, size_t cap) {
+    out[0] = '\0';
+    if (!v || JSValueIsUndefined(ctx, v) || JSValueIsNull(ctx, v)) return;
+    JSStringRef s = JSValueToStringCopy(ctx, v, NULL);
+    if (!s) return;
+    JSStringGetUTF8CString(s, out, cap);
+    JSStringRelease(s);
+}
+
+static JSValueRef jsc_cb_gl_create(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    int64_t w = argc > 0 ? (int64_t)JSValueToNumber(ctx, argv[0], NULL) : 1;
+    int64_t h = argc > 1 ? (int64_t)JSValueToNumber(ctx, argv[1], NULL) : 1;
+    return JSValueMakeNumber(ctx, (double)arca_gl_create(w, h));
+}
+
+static JSValueRef jsc_cb_gl_i(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    if (argc < 2) return JSValueMakeNumber(ctx, 0);
+    int64_t h = (int64_t)JSValueToNumber(ctx, argv[0], NULL);
+    char op[64]; jsc_to_cstr(ctx, argv[1], op, sizeof(op));
+    int64_t a[6] = {0,0,0,0,0,0};
+    for (size_t i = 0; i < 6 && i + 2 < argc; i++) {
+        a[i] = JSValueIsBoolean(ctx, argv[i+2]) ? (JSValueToBoolean(ctx, argv[i+2]) ? 1 : 0) : (int64_t)JSValueToNumber(ctx, argv[i+2], NULL);
+    }
+    return JSValueMakeNumber(ctx, (double)arca_gl_cmd_i(h, op, a[0], a[1], a[2], a[3], a[4], a[5]));
+}
+
+static JSValueRef jsc_cb_gl_f(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    if (argc < 3) return JSValueMakeUndefined(ctx);
+    int64_t h = (int64_t)JSValueToNumber(ctx, argv[0], NULL);
+    char op[64]; jsc_to_cstr(ctx, argv[1], op, sizeof(op));
+    int64_t loc = (int64_t)JSValueToNumber(ctx, argv[2], NULL);
+    double f[4] = {0,0,0,0};
+    for (size_t i = 0; i < 4 && i + 3 < argc; i++) f[i] = JSValueToNumber(ctx, argv[i+3], NULL);
+    arca_gl_cmd_f(h, op, loc, f[0], f[1], f[2], f[3]);
+    return JSValueMakeUndefined(ctx);
+}
+
+static JSValueRef jsc_cb_gl_s(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    if (argc < 4) return JSValueMakeNumber(ctx, -1);
+    int64_t h = (int64_t)JSValueToNumber(ctx, argv[0], NULL);
+    char op[64]; jsc_to_cstr(ctx, argv[1], op, sizeof(op));
+    int64_t a0 = (int64_t)JSValueToNumber(ctx, argv[2], NULL);
+    JSStringRef s0 = JSValueToStringCopy(ctx, argv[3], NULL);
+    size_t maxn = s0 ? JSStringGetMaximumUTF8CStringSize(s0) : 1;
+    char *buf = (char *)malloc(maxn + 1);
+    if (buf) {
+        if (s0) JSStringGetUTF8CString(s0, buf, maxn + 1); else buf[0] = '\0';
+    }
+    if (s0) JSStringRelease(s0);
+    int64_t res = arca_gl_cmd_s(h, op, a0, buf ? buf : "", "");
+    free(buf);
+    return JSValueMakeNumber(ctx, (double)res);
+}
+
+static JSValueRef jsc_cb_gl_qstr(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    if (argc < 3) return JSValueMakeString(ctx, JSStringCreateWithUTF8CString(""));
+    int64_t h = (int64_t)JSValueToNumber(ctx, argv[0], NULL);
+    char op[64]; jsc_to_cstr(ctx, argv[1], op, sizeof(op));
+    int64_t a0 = (int64_t)JSValueToNumber(ctx, argv[2], NULL);
+    int64_t a1 = argc > 3 ? (int64_t)JSValueToNumber(ctx, argv[3], NULL) : 0;
+    const char *r = arca_gl_query_str(h, op, a0, a1);
+    JSStringRef js = JSStringCreateWithUTF8CString(r ? r : "");
+    JSValueRef v = JSValueMakeString(ctx, js);
+    JSStringRelease(js);
+    return v;
+}
+
+static JSValueRef jsc_cb_gl_bytes(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    if (argc < 5) return JSValueMakeUndefined(ctx);
+    int64_t h = (int64_t)JSValueToNumber(ctx, argv[0], NULL);
+    char op[64]; jsc_to_cstr(ctx, argv[1], op, sizeof(op));
+    int64_t a0 = (int64_t)JSValueToNumber(ctx, argv[2], NULL);
+    int64_t a1 = JSValueIsBoolean(ctx, argv[3]) ? (JSValueToBoolean(ctx, argv[3]) ? 1 : 0) : (int64_t)JSValueToNumber(ctx, argv[3], NULL);
+    JSObjectRef ta = JSValueToObject(ctx, argv[4], NULL);
+    if (!ta) return JSValueMakeUndefined(ctx);
+    JSTypedArrayType ttype = JSValueGetTypedArrayType(ctx, argv[4], NULL);
+    if (ttype != kJSTypedArrayTypeNone && ttype != kJSTypedArrayTypeArrayBuffer) {
+        void *ptr = JSObjectGetTypedArrayBytesPtr(ctx, ta, NULL);
+        size_t len = JSObjectGetTypedArrayByteLength(ctx, ta, NULL);
+        if (ptr && len > 0) arca_gl_cmd_bytes(h, op, a0, a1, 0, 0, ptr, len);
+    } else if (ttype == kJSTypedArrayTypeArrayBuffer) {
+        void *ptr = JSObjectGetArrayBufferBytesPtr(ctx, ta, NULL);
+        size_t len = JSObjectGetArrayBufferByteLength(ctx, ta, NULL);
+        if (ptr && len > 0) arca_gl_cmd_bytes(h, op, a0, a1, 0, 0, ptr, len);
+    }
+    return JSValueMakeUndefined(ctx);
+}
+
+static JSValueRef jsc_cb_gl_tex_file(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    if (argc < 6) return JSValueMakeNumber(ctx, 0);
+    int64_t h = (int64_t)JSValueToNumber(ctx, argv[0], NULL);
+    int64_t target = (int64_t)JSValueToNumber(ctx, argv[1], NULL);
+    int64_t level = (int64_t)JSValueToNumber(ctx, argv[2], NULL);
+    int64_t ifmt = (int64_t)JSValueToNumber(ctx, argv[3], NULL);
+    int64_t fmt = (int64_t)JSValueToNumber(ctx, argv[4], NULL);
+    char rel[PATH_MAX]; jsc_to_cstr(ctx, argv[5], rel, sizeof(rel));
+    const char *base = jsc_find_base_dir(ctx);
+    char full[PATH_MAX];
+    if (rel[0] == '/' || !base[0]) snprintf(full, sizeof(full), "%s", rel);
+    else snprintf(full, sizeof(full), "%s/%s", base, (rel[0]=='.'&&rel[1]=='/') ? rel+2 : rel);
+    return JSValueMakeNumber(ctx, (double)arca_gl_tex_image_file(h, target, level, ifmt, fmt, full));
+}
+
+static JSValueRef jsc_cb_gl_tex_c2d(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    if (argc < 8) return JSValueMakeNumber(ctx, 0);
+    int64_t h = (int64_t)JSValueToNumber(ctx, argv[0], NULL);
+    int64_t target = (int64_t)JSValueToNumber(ctx, argv[1], NULL);
+    int64_t level = (int64_t)JSValueToNumber(ctx, argv[2], NULL);
+    int64_t ifmt = (int64_t)JSValueToNumber(ctx, argv[3], NULL);
+    int64_t fmt = (int64_t)JSValueToNumber(ctx, argv[4], NULL);
+    int64_t w = (int64_t)JSValueToNumber(ctx, argv[5], NULL);
+    int64_t hh = (int64_t)JSValueToNumber(ctx, argv[6], NULL);
+    JSStringRef s = JSValueToStringCopy(ctx, argv[7], NULL);
+    size_t maxn = s ? JSStringGetMaximumUTF8CStringSize(s) : 1;
+    char *cmds = (char *)malloc(maxn + 1);
+    if (cmds) { if (s) JSStringGetUTF8CString(s, cmds, maxn + 1); else cmds[0] = '\0'; }
+    if (s) JSStringRelease(s);
+    int64_t ok = arca_gl_tex_image_canvas2d(h, target, level, ifmt, fmt, w, hh, cmds ? cmds : "");
+    free(cmds);
+    return JSValueMakeNumber(ctx, (double)ok);
+}
+
+static JSValueRef jsc_cb_gl_readback(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    int64_t h = argc > 0 ? (int64_t)JSValueToNumber(ctx, argv[0], NULL) : 0;
+    return JSValueMakeNumber(ctx, (double)arca_gl_readback(h));
+}
+
 static JSValueRef jsc_cb_gc(JSContextRef ctx, JSObjectRef fn, JSObjectRef self,
                             size_t argc, const JSValueRef argv[], JSValueRef *exc) {
     (void)fn; (void)self; (void)argc; (void)argv; (void)exc;
@@ -158,6 +312,25 @@ int64_t arca_jsc_create(void) {
             JSObjectRef gfn = JSObjectMakeFunctionWithCallback(ctx, gk, jsc_cb_gc);
             JSObjectSetProperty(ctx, global, gk, gfn, kJSPropertyAttributeNone, NULL);
             JSStringRelease(gk);
+
+            /* Native WebGL2 bindings */
+            struct { const char *name; JSObjectCallAsFunctionCallback cb; } gl_fns[] = {
+                {"__arca_gl_create", jsc_cb_gl_create},
+                {"__arca_gl_i", jsc_cb_gl_i},
+                {"__arca_gl_f", jsc_cb_gl_f},
+                {"__arca_gl_s", jsc_cb_gl_s},
+                {"__arca_gl_qstr", jsc_cb_gl_qstr},
+                {"__arca_gl_bytes", jsc_cb_gl_bytes},
+                {"__arca_gl_tex_file", jsc_cb_gl_tex_file},
+                {"__arca_gl_tex_c2d", jsc_cb_gl_tex_c2d},
+                {"__arca_gl_readback", jsc_cb_gl_readback}
+            };
+            for (int gf = 0; gf < 9; gf++) {
+                JSStringRef k = JSStringCreateWithUTF8CString(gl_fns[gf].name);
+                JSObjectRef f = JSObjectMakeFunctionWithCallback(ctx, k, gl_fns[gf].cb);
+                JSObjectSetProperty(ctx, global, k, f, kJSPropertyAttributeNone, NULL);
+                JSStringRelease(k);
+            }
 
             jsc_store_buf(&g_jsc_slots[i].res_buf, &g_jsc_slots[i].res_cap, "", 0);
             jsc_store_buf(&g_jsc_slots[i].err_buf, &g_jsc_slots[i].err_cap, "", 0);
