@@ -1,9 +1,11 @@
 /// Pure-Arca Layout & Asset Auditor (`arcamotion check [--json]`).
 
 import { List } from "std/list"
-import { eq, is_empty, to_string } from "std/string"
+import { Dict } from "std/dict"
+import { eq, is_empty, to_string, trim, lower, split_count, split, find, sub } from "std/string"
 import { Document, DomNode } from "@/dom/html"
-import { ComputedStyle } from "@/dom/style"
+import { Stylesheet } from "@/dom/css"
+import { ComputedStyle, is_supported_css_prop } from "@/dom/style"
 import { LayoutBox } from "@/dom/layout"
 
 export struct AuditIssue {
@@ -20,8 +22,55 @@ fn describe_node(nd: DomNode) -> string {
     return d + ">"
 }
 
-export fn audit_layout(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, vw: f64, vh: f64) -> List<AuditIssue> {
+fn check_decls_unsupported(decls_raw: string, where_label: string, seen: Dict<string>, issues: List<AuditIssue>) {
+    if is_empty(decls_raw) { return }
+    let cnt = split_count(decls_raw, ";")
+    let mut k: i64 = 0
+    while k < cnt {
+        let item = trim(split(decls_raw, ";", k))
+        let col = find(item, ":")
+        if col > 0 {
+            let prop = lower(trim(sub(item, 0, col)))
+            if !is_supported_css_prop(prop) {
+                let dedup = where_label + "|" + prop
+                if is_empty(seen.get(dedup)) {
+                    seen.set(dedup, "1")
+                    issues.push(AuditIssue {
+                        severity: "warn",
+                        code: "UNSUPPORTED_CSS",
+                        node_desc: where_label,
+                        message: "CSS property '" + prop + "' is not supported and will be ignored"
+                    })
+                }
+            }
+        }
+        k = k + 1
+    }
+}
+
+export fn audit_css(doc: Document, sheet: Stylesheet, issues: List<AuditIssue>) {
+    let seen = Dict<string>.new()
+    let nr = sheet.rules.len()
+    let mut ri: i64 = 0
+    while ri < nr {
+        let r = sheet.rules.get(ri)
+        check_decls_unsupported(r.decls_raw, r.selector, seen, issues)
+        ri = ri + 1
+    }
+    let nn = doc.nodes.len()
+    let mut ni: i64 = 1
+    while ni < nn {
+        let nd = doc.nodes.get(ni)
+        if !nd.is_text && !is_empty(nd.style_inline) {
+            check_decls_unsupported(nd.style_inline, describe_node(nd), seen, issues)
+        }
+        ni = ni + 1
+    }
+}
+
+export fn audit_layout(doc: Document, sheet: Stylesheet, styles: List<ComputedStyle>, boxes: List<LayoutBox>, vw: f64, vh: f64) -> List<AuditIssue> {
     let issues = List<AuditIssue>.new()
+    audit_css(doc, sheet, issues)
     let n = doc.nodes.len()
     let mut i: i64 = 1
     while i < n {

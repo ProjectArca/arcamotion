@@ -4,12 +4,13 @@ import {
     create, destroy, cpu_count, exec_status, raster_backend_info
 } from "raster"
 import { jsc_create, jsc_eval, jsc_destroy, jsc_backend_info } from "jsc"
-import { eq, to_string } from "std/string"
+import { eq, is_empty, to_string, ends_with } from "std/string"
 import { parse_args } from "@/app/args"
 import { run_render, run_piece, run_check, run_snapshot } from "@/app/rota"
+import { dirname_of } from "@/dom/page"
 
 fn print_usage() needs { Stdio } {
-    println("arcamotion 0.2.0 (Arca 0.2.0 native HTML/CSS/SVG/Canvas/GSAP motion-graphics renderer)")
+    println("arcamotion 0.2.1 (Arca 0.2.0 native HTML/CSS/SVG/Canvas/GSAP motion-graphics renderer)")
     println("")
     println("Usage:")
     println("  arcamotion render <folder or page.html> [-o film.mp4] [-f 30] [-q draft|looks|standard|high|delivery]")
@@ -18,8 +19,76 @@ fn print_usage() needs { Stdio } {
     println("             [--variables JSON] [--variables-file path] [--quiet] [--json]")
     println("  arcamotion check <page.html> [--json]")
     println("  arcamotion snapshot <page.html> [--at 0,1,2] [-o out.png]")
+    println("  arcamotion cache <stats|clean> [dir or page.html]")
     println("  arcamotion doctor [--json]")
     println("  arcamotion --version")
+}
+
+fn print_subcmd_help(subcmd: string) needs { Stdio } {
+    if eq(subcmd, "render") {
+        println("Usage: arcamotion render <folder or page.html> [options]")
+        println("")
+        println("Options:")
+        println("  -o, --output <path>       Output file path (default: out.mp4)")
+        println("  -f, --fps <N>             Override frames per second (default: data-fps or 30)")
+        println("  -q, --quality <tier>      draft | looks | standard | high | delivery (default: standard)")
+        println("  --format <fmt>            mp4 | webm | mov | gif | png-sequence")
+        println("  --codec <name>            h264 | h265 | vp9 | prores | h264_videotoolbox")
+        println("  --hw, --videotoolbox      Use Apple VideoToolbox hardware H.264 encoder (macOS)")
+        println("  --native                  Use built-in zero-FFmpeg pure-Arca H.264 Baseline draft encoder")
+        println("  --crf <N>                 Override encoder CRF value")
+        println("  --resolution <WxH|4k>     Override width x height (e.g. 1920x1080, 720p, 4k)")
+        println("  --start <sec> --end <sec> Render a sub-range of the composition")
+        println("  -w, --workers <N>         Parallel chunk workers (default: CPU core count, max 16)")
+        println("  --no-cache                Disable .arcamotion-cache chunk reuse")
+        println("  --variables <JSON>        Inject JSON variables into window.__vars for parametric renders")
+        println("  --variables-file <path>   Load JSON variables from file")
+        println("  --quiet, --json           Suppress progress output or emit structured JSON")
+        return
+    }
+    if eq(subcmd, "check") {
+        println("Usage: arcamotion check <folder or page.html> [--start <sec>] [--json]")
+        println("  Validates layout (off-canvas), missing assets, and unsupported CSS properties.")
+        return
+    }
+    if eq(subcmd, "snapshot") {
+        println("Usage: arcamotion snapshot <folder or page.html> [--at 0,1.5,3] [-o out.png]")
+        println("  Renders one or more still PNG frames at the given timestamps (seconds).")
+        return
+    }
+    if eq(subcmd, "cache") {
+        println("Usage: arcamotion cache <stats|clean> [dir or page.html]")
+        println("  stats   Show file count and disk usage of .arcamotion-cache")
+        println("  clean   Delete all cached chunks and temp files in .arcamotion-cache")
+        return
+    }
+    if eq(subcmd, "doctor") {
+        println("Usage: arcamotion doctor [--json]")
+        println("  Checks raster backend, JavaScript engine, CPU cores, and ffmpeg availability.")
+        return
+    }
+    print_usage()
+}
+
+fn run_cache(action: string, target: string) -> i64 needs { Process, Stdio } {
+    let base = if is_empty(target) {
+        "."
+    } else if ends_with(target, ".html") || ends_with(target, ".htm") {
+        dirname_of(target)
+    } else {
+        target
+    }
+    let cdir = base + "/.arcamotion-cache"
+    if eq(action, "clean") {
+        let rc = exec_status("if [ -d \"" + cdir + "\" ]; then sz=$(du -sh \"" + cdir + "\" 2>/dev/null | awk '{print $1}'); rm -rf \"" + cdir + "\"; echo \"cache clean: removed " + cdir + " ($sz freed)\"; else echo \"cache clean: nothing to remove (" + cdir + " does not exist)\"; fi")
+        return rc
+    }
+    if eq(action, "stats") || is_empty(action) {
+        let rc = exec_status("if [ -d \"" + cdir + "\" ]; then cnt=$(find \"" + cdir + "\" -type f 2>/dev/null | wc -l | tr -d ' '); sz=$(du -sh \"" + cdir + "\" 2>/dev/null | awk '{print $1}'); echo \"cache stats: " + cdir + " ($cnt files, $sz)\"; else echo \"cache stats: " + cdir + " (empty / does not exist)\"; fi")
+        return rc
+    }
+    println("error: unknown cache action '" + action + "'. Use 'arcamotion cache stats' or 'arcamotion cache clean'.")
+    return 1
 }
 
 fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
@@ -41,10 +110,10 @@ fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
         let ff_s = if ff_ok { "true" } else { "false" }
         let js_s = if js_ok { "true" } else { "false" }
         let rs_s = if rast_ok { "true" } else { "false" }
-        println("{\"ok\":" + ok_s + ",\"version\":\"0.2.0\",\"arca\":\"0.2.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"jsc_backend\":\"" + jsc_info + "\",\"raster\":" + rs_s + ",\"raster_backend\":\"" + rast_info + "\"}")
+        println("{\"ok\":" + ok_s + ",\"version\":\"0.2.1\",\"arca\":\"0.2.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"jsc_backend\":\"" + jsc_info + "\",\"raster\":" + rs_s + ",\"raster_backend\":\"" + rast_info + "\"}")
     } else {
         println("arcamotion doctor")
-        println("  version:      0.2.0 (Arca 0.2.0)")
+        println("  version:      0.2.1 (Arca 0.2.0)")
         println("  cpu cores:    " + to_string(cpus))
         println("  raster:       " + (if rast_ok { "ok (" + rast_info + ")" } else { "FAILED (rebuild with C backend: arca build --backend=c -O3 -o build/arcamotion src/main.arca)" }))
         println("  javascript:   " + (if js_ok { "ok (" + jsc_info + ")" } else { "FAILED (JS backend '" + jsc_info + "' failed self-test; supported on macOS JSC and Linux QuickJS-NG)" }))
@@ -53,35 +122,42 @@ fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
     return if all_ok { 0 } else { 1 }
 }
 
-fn main() needs { Fs, Process, Stdio, Clock } {
+fn main() -> i64 needs { Fs, Process, Stdio, Clock } {
     let o = parse_args()
+    if !is_empty(o.bad_arg) {
+        println("error: unknown option '" + o.bad_arg + "'. Run 'arcamotion " + o.subcmd + " --help'.")
+        return 1
+    }
+    if o.want_help {
+        print_subcmd_help(o.subcmd)
+        return 0
+    }
     if eq(o.subcmd, "--help") || eq(o.subcmd, "-h") || eq(o.subcmd, "help") {
         print_usage()
-        return
+        return 0
     }
-    if eq(o.subcmd, "--version") || eq(o.subcmd, "version") {
-        println("arcamotion 0.2.0 (Arca 0.2.0)")
-        return
+    if eq(o.subcmd, "--version") || eq(o.subcmd, "-v") || eq(o.subcmd, "version") {
+        println("arcamotion 0.2.1 (Arca 0.2.0)")
+        return 0
     }
     if eq(o.subcmd, "doctor") {
-        run_doctor(o.as_json)
-        return
+        return run_doctor(o.as_json)
+    }
+    if eq(o.subcmd, "cache") {
+        return run_cache(o.sub_action, o.input)
     }
     if eq(o.subcmd, "render") {
-        run_render(o)
-        return
+        return run_render(o)
     }
     if eq(o.subcmd, "piece") {
-        run_piece(o)
-        return
+        return run_piece(o)
     }
     if eq(o.subcmd, "check") {
-        run_check(o)
-        return
+        return run_check(o)
     }
     if eq(o.subcmd, "snapshot") {
-        run_snapshot(o)
-        return
+        return run_snapshot(o)
     }
     print_usage()
+    return 0
 }

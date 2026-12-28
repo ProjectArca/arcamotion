@@ -6,7 +6,8 @@ import {
 import { argc, argv, read_text, cpu_count } from "raster"
 
 export struct RenderOpts {
-    subcmd: string,      // render | piece | check | snapshot | doctor | version | help
+    subcmd: string,      // render | piece | check | snapshot | doctor | cache | version | help
+    sub_action: string,  // e.g. for `cache`: stats | clean
     input: string,
     output: string,
     format: string,      // mp4 | webm | mov | gif | png-sequence
@@ -24,6 +25,8 @@ export struct RenderOpts {
     quiet: bool,
     as_json: bool,
     native_h264: bool,
+    want_help: bool,
+    bad_arg: string,
     at_list: string,
     vars_json: string,
     batch_file: string,
@@ -35,6 +38,7 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
     let n = argc()
     let mut o = RenderOpts {
         subcmd: if n > 1 { argv(1) } else { "help" },
+        sub_action: "",
         input: "",
         output: "",
         format: "mp4",
@@ -52,6 +56,8 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
         quiet: false,
         as_json: false,
         native_h264: false,
+        want_help: false,
+        bad_arg: "",
         at_list: "0",
         vars_json: "",
         batch_file: "",
@@ -61,9 +67,14 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
 
     let mut i: i64 = 2
     if !eq(o.subcmd, "render") && !eq(o.subcmd, "piece") && !eq(o.subcmd, "check")
-        && !eq(o.subcmd, "snapshot") && !eq(o.subcmd, "doctor")
-        && !eq(o.subcmd, "--version") && !eq(o.subcmd, "version")
+        && !eq(o.subcmd, "snapshot") && !eq(o.subcmd, "doctor") && !eq(o.subcmd, "cache")
+        && !eq(o.subcmd, "--version") && !eq(o.subcmd, "-v") && !eq(o.subcmd, "version")
         && !eq(o.subcmd, "--help") && !eq(o.subcmd, "-h") && !eq(o.subcmd, "help") {
+        if starts_with(o.subcmd, "-") {
+            o.bad_arg = o.subcmd
+            o.subcmd = "help"
+            return o
+        }
         // Direct `<page.html> --at ...` shorthand
         o.input = o.subcmd
         o.subcmd = "snapshot"
@@ -71,7 +82,9 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
 
     while i < n {
         let a = argv(i)
-        if (eq(a, "-o") || eq(a, "--out") || eq(a, "--output")) && i + 1 < n {
+        if eq(a, "--help") || eq(a, "-h") {
+            o.want_help = true; i = i + 1
+        } else if (eq(a, "-o") || eq(a, "--out") || eq(a, "--output")) && i + 1 < n {
             o.output = argv(i + 1); i = i + 2
         } else if (eq(a, "-f") || eq(a, "--fps")) && i + 1 < n {
             o.fps = to_i64(parse_f64(argv(i + 1))); i = i + 2
@@ -125,8 +138,13 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
             o.native_h264 = true; i = i + 1
         } else if eq(a, "--hw") || eq(a, "--videotoolbox") {
             o.codec = "h264_videotoolbox"; i = i + 1
+        } else if eq(o.subcmd, "cache") && is_empty(o.sub_action) && !starts_with(a, "-") {
+            o.sub_action = lower(a); i = i + 1
         } else if !starts_with(a, "-") && is_empty(o.input) {
             o.input = a; i = i + 1
+        } else if starts_with(a, "-") {
+            if is_empty(o.bad_arg) { o.bad_arg = a }
+            i = i + 1
         } else {
             i = i + 1
         }

@@ -2,7 +2,7 @@
 /// CSS Grid columns/gap, Absolute/Fixed/Relative positioning, and CoreText text auto-sizing).
 
 import { List } from "std/list"
-import { eq, is_empty } from "std/string"
+import { eq, is_empty, upper, lower, split_count, split } from "std/string"
 import { font_measure } from "raster"
 import { Document, DomNode, node_direct_text } from "@/dom/html"
 import { ComputedStyle } from "@/dom/style"
@@ -19,10 +19,34 @@ fn empty_box() -> LayoutBox {
     return LayoutBox { x: 0.0, y: 0.0, w: 0.0, h: 0.0, visible: false }
 }
 
-fn measure_text_height(text: string, st: ComputedStyle, avail_w: f64) -> f64 needs { Stdio } {
-    if is_empty(text) { return 0.0 }
-    let tw = font_measure(text, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+fn transform_text(raw: string, st: ComputedStyle) -> string {
+    if st.text_transform == 1 { return upper(raw) }
+    if st.text_transform == 2 { return lower(raw) }
+    return raw
+}
+
+fn measure_text_height(raw_text: string, st: ComputedStyle, avail_w: f64) -> f64 needs { Stdio } {
+    if is_empty(raw_text) { return 0.0 }
+    let text = transform_text(raw_text, st)
     let lh = st.font_size * st.line_height
+    if eq(st.white_space, "nowrap") { return lh }
+    if eq(st.white_space, "pre") || eq(st.white_space, "pre-wrap") || eq(st.white_space, "pre-line") {
+        let lines = split_count(text, "\n")
+        if eq(st.white_space, "pre") || avail_w <= 1.0 {
+            return to_f64(lines) * lh
+        }
+        let mut total_lines: i64 = 0
+        let mut li: i64 = 0
+        while li < lines {
+            let seg = split(text, "\n", li)
+            let sw = font_measure(seg, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+            let wrapped = if sw > avail_w { to_i64(f_ceil(sw / avail_w)) } else { 1 }
+            total_lines = total_lines + wrapped
+            li = li + 1
+        }
+        return to_f64(total_lines) * lh
+    }
+    let tw = font_measure(text, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
     if avail_w <= 1.0 || tw <= avail_w { return lh }
     let lines = f_ceil(tw / avail_w)
     return lines * lh
@@ -31,10 +55,13 @@ fn measure_text_height(text: string, st: ComputedStyle, avail_w: f64) -> f64 nee
 fn estimate_intrinsic_w(doc: Document, styles: List<ComputedStyle>, nid: i64, max_w: f64) -> f64 needs { Stdio } {
     let st = styles.get(nid)
     if st.has_width { return st.width }
-    let txt = node_direct_text(doc, nid)
-    if !is_empty(txt) {
+    let raw_txt = node_direct_text(doc, nid)
+    if !is_empty(raw_txt) {
+        let txt = transform_text(raw_txt, st)
         let tw = font_measure(txt, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
-        return f_min(max_w, tw + st.pad_l + st.pad_r + 4.0)
+        let need_w = tw + st.pad_l + st.pad_r + 8.0
+        if eq(st.white_space, "nowrap") || eq(st.white_space, "pre") { return need_w }
+        return f_min(max_w, need_w)
     }
     return max_w
 }
@@ -252,7 +279,11 @@ fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox
             while fi < nf {
                 let cid = flow.get(fi)
                 let cst = styles.get(cid)
-                let cw = if cst.has_width { cst.width } else { f_max(0.0, inner_w - cst.mar_l - cst.mar_r) }
+                let max_cw = f_max(0.0, inner_w - cst.mar_l - cst.mar_r)
+                let cw = if cst.has_width { cst.width }
+                    else if eq(cst.display, "inline-block") || eq(cst.display, "inline-flex") || eq(cst.display, "inline") {
+                        estimate_intrinsic_w(doc, styles, cid, max_cw)
+                    } else { max_cw }
                 let ch = estimate_intrinsic_h(doc, styles, cid, cw)
                 let cx = cx0 + cst.mar_l
                 cy = cy + cst.mar_t

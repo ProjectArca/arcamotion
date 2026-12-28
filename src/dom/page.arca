@@ -3,11 +3,11 @@
 
 import { List } from "std/list"
 import {
-    is_empty, eq, starts_with, ends_with, rfind, sub, slice
+    is_empty, eq, starts_with, ends_with, rfind, sub, slice, len, find
 } from "std/string"
-import { read_text, font_register, load_image, destroy } from "raster"
+import { read_text, font_register, load_image, destroy, file_size, file_mtime_ms } from "raster"
 import { JsVm } from "jsc"
-import { Document, DomNode, parse_html } from "@/dom/html"
+import { Document, DomNode, parse_html, get_attr } from "@/dom/html"
 import { Stylesheet, FontFaceRule, parse_css } from "@/dom/css"
 import { ComputedStyle, compute_base_styles, compute_frame_styles } from "@/dom/style"
 import { LayoutBox, compute_layout } from "@/dom/layout"
@@ -21,10 +21,45 @@ export struct Page {
     base_styles: List<ComputedStyle>,
     vm: JsVm,
     has_scripts: bool,
+    source_hash: i64,
     width: i64,
     height: i64,
     fps: i64,
     duration: f64
+}
+
+fn hash_mix(h: i64, v: i64) -> i64 {
+    return (h ^ v) * 1099511628211
+}
+
+/// Full-content FNV-1a string hash (hashes EVERY character so even a 1-byte CSS edit invalidates cache!).
+fn hash_full_str(h0: i64, s: string) -> i64 {
+    let n = len(s)
+    let mut h = hash_mix(h0, n)
+    let alphabet = " \n\t\r!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    let mut i: i64 = 0
+    while i < n {
+        let ch = sub(s, i, i + 1)
+        let idx = find(alphabet, ch)
+        h = hash_mix(h, idx + 31)
+        i = i + 1
+    }
+    return h
+}
+
+fn hash_asset_stat(h0: i64, path: string) -> i64 needs { Fs } {
+    let sz = file_size(path)
+    let mt = file_mtime_ms(path)
+    let mut h = hash_mix(h0, sz)
+    h = hash_mix(h, mt)
+    return h
+}
+
+export fn resolve_html_path(input_path: string) -> string {
+    if ends_with(input_path, ".html") || ends_with(input_path, ".htm") {
+        return input_path
+    }
+    return input_path + "/index.html"
 }
 
 export fn dirname_of(path: string) -> string {
@@ -41,13 +76,12 @@ fn resolve_asset(base_dir: string, rel: string) -> string {
 
 /// Open an HTML page (or folder containing `index.html`), register `@font-face`, preload `<img>`, and boot JSC if scripts exist.
 export fn page_open(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string) -> Page needs { Fs, Stdio } {
-    let html_path = if ends_with(input_path, ".html") || ends_with(input_path, ".htm") {
-        input_path
-    } else {
-        input_path + "/index.html"
-    }
+    let html_path = resolve_html_path(input_path)
     let base_dir = dirname_of(html_path)
     let html = read_text(html_path)
+    let mut src_hash: i64 = 1469598103934665603
+    src_hash = hash_full_str(src_hash, html)
+    src_hash = hash_full_str(src_hash, vars_json)
     let mut doc = parse_html(html, base_dir)
 
     // Load linked external stylesheets
@@ -57,8 +91,10 @@ export fn page_open(input_path: string, width_override: i64, height_override: i6
     while li < nlinks {
         let href = doc.css_links.get(li)
         if !starts_with(href, "http://") && !starts_with(href, "https://") {
-            let css_text = read_text(resolve_asset(base_dir, href))
+            let css_path = resolve_asset(base_dir, href)
+            let css_text = read_text(css_path)
             if !is_empty(css_text) {
+                src_hash = hash_full_str(src_hash, css_text)
                 all_css = all_css + "\n" + css_text
             }
         }
@@ -66,32 +102,48 @@ export fn page_open(input_path: string, width_override: i64, height_override: i6
     }
     let sheet = parse_css(all_css)
 
-    // Register @font-face fonts with headless CoreText
+    // Register @font-face fonts
     let nff = sheet.font_faces.len()
     let mut fi: i64 = 0
     while fi < nff {
         let ff = sheet.font_faces.get(fi)
         if !starts_with(ff.src_url, "http://") && !starts_with(ff.src_url, "https://") {
             let fpath = resolve_asset(base_dir, ff.src_url)
+            src_hash = hash_asset_stat(src_hash, fpath)
             font_register(fpath, ff.family, ff.weight)
         }
         fi = fi + 1
     }
 
-    // Preload local <img> textures via ImageIO
+    // Preload local <img> textures and hash external <script>/<audio> asset stats
     let nn = doc.nodes.len()
     let mut ni: i64 = 0
     while ni < nn {
         let mut nd = doc.nodes.get(ni)
         if eq(nd.tag, "img") && !is_empty(nd.src) && !starts_with(nd.src, "http://") && !starts_with(nd.src, "https://") {
             let ipath = resolve_asset(base_dir, nd.src)
+            src_hash = hash_asset_stat(src_hash, ipath)
             let ih = load_image(ipath)
             if ih > 0 {
                 nd.img_handle = ih
                 doc.nodes.set(ni, nd)
             }
+        } else if eq(nd.tag, "audio") {
+            let asrc = get_attr(nd.attrs, "src")
+            if !is_empty(asrc) && !starts_with(asrc, "http://") && !starts_with(asrc, "https://") {
+                src_hash = hash_asset_stat(src_hash, resolve_asset(base_dir, asrc))
+            }
         }
         ni = ni + 1
+    }
+    let nsc = doc.scripts.len()
+    let mut si: i64 = 0
+    while si < nsc {
+        let sc = doc.scripts.get(si)
+        if !is_empty(sc.src) && !starts_with(sc.src, "http://") && !starts_with(sc.src, "https://") {
+            src_hash = hash_asset_stat(src_hash, resolve_asset(base_dir, sc.src))
+        }
+        si = si + 1
     }
 
     let w = if width_override > 0 { width_override } else { doc.width }
@@ -104,7 +156,7 @@ export fn page_open(input_path: string, width_override: i64, height_override: i6
     // Precompute base static CSS cascade once per page load
     let base_styles = compute_base_styles(doc, sheet, to_f64(w), to_f64(h))
 
-    // Boot JavaScriptCore only if the page actually has scripts (fast zero-JS path for pure HTML/CSS!)
+    // Boot JS engine only if the page actually has scripts (fast zero-JS path for pure HTML/CSS!)
     let has_scripts = doc.scripts.len() > 0
     let vm = if has_scripts { js_boot(doc, vars_json) } else { JsVm { handle: 0 } }
 
@@ -114,6 +166,7 @@ export fn page_open(input_path: string, width_override: i64, height_override: i6
         base_styles: base_styles,
         vm: vm,
         has_scripts: has_scripts,
+        source_hash: src_hash,
         width: w,
         height: h,
         fps: fps,

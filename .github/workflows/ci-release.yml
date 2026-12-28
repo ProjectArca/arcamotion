@@ -72,13 +72,41 @@ jobs:
           arca build --backend=c -O3 -o build/arcamotion src/main.arca
           ls -lh build/arcamotion
 
-      - name: Verify CLI version, doctor, snapshot & MP4 renders (audio + GSAP)
+      - name: Verify CLI version, doctor, subcommand --help, check, cache & MP4 renders
         shell: bash
         run: |
           set -euo pipefail
           ./build/arcamotion --version
           ./build/arcamotion doctor
           ./build/arcamotion doctor --json
+          # CR-10: subcommand --help must exit 0 and NOT write out.mp4
+          rm -f out.mp4
+          ./build/arcamotion render --help
+          ./build/arcamotion check --help
+          ./build/arcamotion snapshot --help
+          ./build/arcamotion cache --help
+          ./build/arcamotion doctor --help
+          test ! -e out.mp4
+          # CR-9: check must warn on unsupported CSS and handle white-space: nowrap
+          TMP_TEST="$(mktemp -d)"
+          cat <<'EOF' > "$TMP_TEST/test.html"
+          <!DOCTYPE html><html><head><style>
+          body { width: 640px; height: 360px; background: #0b1026; }
+          .pill { white-space: nowrap; object-fit: cover; padding: 8px 16px; background: #1e293b; color: #fff; }
+          </style></head><body><div data-width="640" data-height="360" data-fps="30" data-duration="2"><div class="pill">Hello Multi Word Pill</div></div></body></html>
+          EOF
+          ./build/arcamotion check "$TMP_TEST/test.html" | grep -q "UNSUPPORTED_CSS"
+          # CR-8 & CR-11: cache reuse, CSS edit invalidation, concat cleanup, and cache clean
+          ./build/arcamotion render "$TMP_TEST/test.html" -o "$TMP_TEST/r1.mp4"
+          test -z "$(find "$TMP_TEST/.arcamotion-cache" -name 'concat_*.txt')"
+          ./build/arcamotion render "$TMP_TEST/test.html" -o "$TMP_TEST/r2.mp4" | grep -q "chunks reused from .arcamotion-cache"
+          sed -i.bak 's/#0b1026/#162038/' "$TMP_TEST/test.html"
+          ./build/arcamotion render "$TMP_TEST/test.html" -o "$TMP_TEST/r3.mp4" | grep -q "0/"
+          ./build/arcamotion cache stats "$TMP_TEST"
+          ./build/arcamotion cache clean "$TMP_TEST"
+          test ! -d "$TMP_TEST/.arcamotion-cache"
+          rm -rf "$TMP_TEST"
+          # Audio + GSAP renders
           ./build/arcamotion snapshot examples/audio-sfx/index.html --at 1.5 -o /tmp/snap_audio.png
           test -s /tmp/snap_audio.png
           ./build/arcamotion render examples/audio-sfx/index.html --no-cache -o /tmp/audio_sfx.mp4
@@ -86,11 +114,18 @@ jobs:
           ./build/arcamotion render examples/motion-cards/index.html -f 30 --end 1.5 --no-cache -o /tmp/motion_cards.mp4
           ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,nb_frames,duration -of compact /tmp/motion_cards.mp4
 
-      - name: Package release archive
+      - name: Strip & package release archive
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           set -euo pipefail
+          if [ "${RUNNER_OS}" = "Linux" ]; then
+            strip build/arcamotion
+            ldd --version | head -n 1 || true
+          else
+            strip -x build/arcamotion
+          fi
+          ls -lh build/arcamotion
           TAG="${GITHUB_REF_NAME}"
           LABEL="${{ matrix.label }}"
           STAGE="dist/arcamotion-${TAG}-${LABEL}"
@@ -98,7 +133,9 @@ jobs:
           cp build/arcamotion "${STAGE}/arcamotion"
           chmod +x "${STAGE}/arcamotion"
           cp README.md CHANGELOG.md "${STAGE}/"
+          cp -R docs "${STAGE}/docs"
           tar -C dist -czf "dist/arcamotion-${TAG}-${LABEL}.tar.gz" "arcamotion-${TAG}-${LABEL}"
+          ls -lh "dist/arcamotion-${TAG}-${LABEL}.tar.gz"
           rm -rf "${STAGE}"
 
       - name: Upload release artifact

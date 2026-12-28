@@ -152,6 +152,58 @@ fn paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64
         else if st.text_transform == 2 { lower(raw_text) }
         else { raw_text }
     if is_empty(text) { return }
+    let lh = st.font_size * st.line_height
+    // white-space: nowrap -> never wrap to multiple lines
+    if eq(st.white_space, "nowrap") {
+        push_text(scene, text, x, y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
+        return
+    }
+    // white-space: pre / pre-wrap / pre-line -> honor explicit '\n' newlines
+    if eq(st.white_space, "pre") || eq(st.white_space, "pre-wrap") || eq(st.white_space, "pre-line") {
+        let lcnt = split_count(text, "\n")
+        let mut cur_y = y
+        let mut li: i64 = 0
+        while li < lcnt {
+            let seg = split(text, "\n", li)
+            if eq(st.white_space, "pre") || max_w <= 1.0 {
+                if !is_empty(seg) {
+                    push_text(scene, seg, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
+                }
+                cur_y = cur_y + lh
+            } else {
+                let sw = font_measure(seg, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+                if sw <= max_w {
+                    if !is_empty(seg) {
+                        push_text(scene, seg, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
+                    }
+                    cur_y = cur_y + lh
+                } else {
+                    let words_cnt = split_count(seg, " ")
+                    let mut line = ""
+                    let mut wi: i64 = 0
+                    while wi < words_cnt {
+                        let w = split(seg, " ", wi)
+                        let cand = if is_empty(line) { w } else { line + " " + w }
+                        let cw = font_measure(cand, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+                        if cw > max_w && !is_empty(line) {
+                            push_text(scene, line, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
+                            cur_y = cur_y + lh
+                            line = w
+                        } else {
+                            line = cand
+                        }
+                        wi = wi + 1
+                    }
+                    if !is_empty(line) {
+                        push_text(scene, line, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
+                    }
+                    cur_y = cur_y + lh
+                }
+            }
+            li = li + 1
+        }
+        return
+    }
     let tw = font_measure(text, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
     if max_w <= 1.0 || tw <= max_w {
         push_text(scene, text, x, y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
@@ -159,7 +211,6 @@ fn paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64
     }
     // Word wrap
     let words_cnt = split_count(text, " ")
-    let lh = st.font_size * st.line_height
     let mut line = ""
     let mut cur_y = y
     let mut wi: i64 = 0

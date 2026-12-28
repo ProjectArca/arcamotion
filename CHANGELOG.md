@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.1] - 2026-12-28
+
+Tool trustworthiness, cache correctness, CSS diagnostics & CLI ergonomics release (addressing real-world Linux review feedback CR-8 through CR-13).
+
+### Fixed & Added
+- **Content-Addressed Cache Invalidation (CR-8):** Chunk cache keys now hash the full HTML source, linked CSS files, `--variables` JSON, asset sizes/mtimes (`<img>`, `<script>`, `<audio>`, `@font-face`), and CRF — eliminating silent stale-cache hits after CSS or asset edits. Reused cached chunks now print an explicit notice.
+- **`white-space` Support & Unsupported CSS Warnings (CR-9):**
+  - Added full layout & paint support for `white-space: nowrap`, `pre`, `pre-wrap`, and `pre-line`, and fixed intrinsic box width measurement to account for `text-transform` (`uppercase`/`lowercase`) so multi-word badges/pills no longer wrap or overflow.
+  - `arcamotion check` now audits stylesheets and inline styles and emits `[warn] UNSUPPORTED_CSS` for any unrecognized CSS property instead of silently ignoring it.
+- **Safe Subcommand `--help` & Argument Validation (CR-10):** `arcamotion render --help`, `check --help`, `snapshot --help`, `cache --help`, and `doctor --help` now print subcommand-specific usage and exit `0` without writing files. Unknown flags and missing/non-existent input paths fail cleanly with exit code `1`.
+- **Cache Hygiene & `arcamotion cache` Subcommand (CR-11):** Automatically deletes temporary `concat_*.txt` files (and temporary chunks when `--no-cache` is used). Added `arcamotion cache stats [dir]` and `arcamotion cache clean [dir]`.
+- **Complete Reference Documentation (CR-12):** Added [`docs/reference.md`](docs/reference.md) documenting the supported CSS subset, all CLI render flags (with `--variables` parametric example), caching, and performance profile.
+- **Stripped Release Binaries & glibc Floor (CR-13):** CI release workflow now strips `linux-x86_64` and `darwin-arm64` release binaries, and `README.md` documents the `glibc >= 2.35` (Ubuntu 22.04+) requirement for prebuilt Linux binaries.
+
 ## [0.2.0] - 2026-12-28
 
 Full **Linux (`x86_64` & `aarch64`) + macOS Apple Silicon** cross-platform release (completing CR-4 alongside CR-1 through CR-7).

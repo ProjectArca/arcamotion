@@ -8,7 +8,7 @@ Native, headless HTML5 / CSS3 / SVG / Canvas 2D / GSAP / HyperFrames motion-grap
 
 - **Supported Platforms:**
   - **macOS Apple Silicon (`darwin/arm64`):** ARM64 NEON SIMD + CoreText + ImageIO (`pkg/raster`) and `JavaScriptCore.framework` (`pkg/jsc`). Supports both `libx264` and Apple VideoToolbox (`--hw`).
-  - **Linux (`x86_64` & `aarch64`):** Portable C/NEON rasterizer + `stb_truetype` / `stb_image` (`pkg/raster`, auto-discovers system TrueType fonts under `/usr/share/fonts`) and embedded **QuickJS-NG** (`pkg/jsc`). Zero `apt` dev-header dependencies (only a C compiler + `-lm -lpthread`).
+  - **Linux (`x86_64` & `aarch64`):** Portable C/NEON rasterizer + `stb_truetype` / `stb_image` (`pkg/raster`, auto-discovers system TrueType fonts under `/usr/share/fonts`) and embedded **QuickJS-NG** (`pkg/jsc`). Prebuilt release binaries are stripped and require **`glibc >= 2.35`** (Ubuntu 22.04+, Debian 12+, Fedora 36+; older distros can build from source with Arca `0.2.0` + `gcc`/`clang` + `-lm -lpthread`).
   - **Windows:** Experimental / stubs only (not yet supported for production rendering).
 - **Compiler (build from source):** **Arca `0.2.0`** (`arca --version` → `0.2.0`), matching `arca = "0.2.0"` in `arca.toml` and `arcamotion --version`. Download from [ProjectArca/arca releases](https://github.com/ProjectArca/arca/releases) (or download a prebuilt macOS/Linux binary directly from [ArcaMotion releases](https://github.com/ProjectArca/arcamotion/releases)).
 - **Runtime (`ffmpeg`):** `ffmpeg` on `PATH` (`brew install ffmpeg` on macOS, `sudo apt-get install ffmpeg` on Debian/Ubuntu) is required for default `libx264`, `--hw` (VideoToolbox), `h265`, `webm`, `mov`, `gif`, and `<audio>` track muxing.
@@ -34,9 +34,15 @@ arca build --backend=c -O3 -o build/arcamotion src/main.arca
 # 5. Export still PNG snapshots before a full render
 ./build/arcamotion snapshot examples/audio-sfx/index.html --at 0.5,1.2,2.5 -o preview
 
-# 6. Optional: Apple VideoToolbox hardware acceleration (macOS)
+# 6. Inspect or clean the chunk cache (.arcamotion-cache/ — add to .gitignore)
+./build/arcamotion cache stats examples/audio-sfx
+./build/arcamotion cache clean examples/audio-sfx
+
+# 7. Optional: Apple VideoToolbox hardware acceleration (macOS)
 ./build/arcamotion render bench/ultra-blur-8s-600f/index.html -f 75 --hw -o out.mp4
 ```
+
+> **Full Reference:** See [`docs/reference.md`](docs/reference.md) for the complete **Supported CSS** matrix, all CLI flags (including `--variables` parametric renders), cache invalidation rules, and honest performance expectations.
 
 ### Examples
 

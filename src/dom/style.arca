@@ -44,6 +44,7 @@ export struct ComputedStyle {
     letter_spacing: f64,
     text_align: i64,       // 0=left, 1=center, 2=right
     text_transform: i64,   // 0=none, 1=upper, 2=lower
+    white_space: string,   // normal | nowrap | pre | pre-wrap
     border_w: f64,
     border_rgba: i64,
     border_radius: f64,
@@ -109,6 +110,7 @@ export fn default_style(tag: string) -> ComputedStyle {
         letter_spacing: 0.0,
         text_align: 0,
         text_transform: 0,
+        white_space: "normal",
         border_w: 0.0,
         border_rgba: 0,
         border_radius: 0.0,
@@ -468,6 +470,13 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
         else if eq(vl, "lowercase") { out.text_transform = 2 }
         else { out.text_transform = 0 }
     }
+    else if eq(prop, "white-space") {
+        if eq(vl, "nowrap") || eq(vl, "pre") || eq(vl, "pre-wrap") || eq(vl, "pre-line") {
+            out.white_space = vl
+        } else {
+            out.white_space = "normal"
+        }
+    }
     else if eq(prop, "border") {
         if eq(vl, "none") || eq(vl, "0") {
             out.border_w = 0.0; out.border_rgba = 0
@@ -681,6 +690,7 @@ export fn compute_base_styles(doc: Document, sheet: Stylesheet, vw: f64, vh: f64
             st.letter_spacing = pst.letter_spacing
             st.text_align = pst.text_align
             st.text_transform = pst.text_transform
+            st.white_space = pst.white_space
         }
 
         if !nd.is_text && i > 0 {
@@ -734,6 +744,26 @@ export fn compute_frame_styles(doc: Document, sheet: Stylesheet, base_styles: Li
         i = i + 1
     }
     return styles
+}
+
+/// Check whether a CSS property name is supported by ArcaMotion's layout & paint engine.
+export fn is_supported_css_prop(prop_raw: string) -> bool {
+    let p = lower(trim(prop_raw))
+    if is_empty(p) || starts_with(p, "--") { return true }
+    if eq(p, "box-sizing") || eq(p, "display") || eq(p, "position") { return true }
+    if eq(p, "left") || eq(p, "top") || eq(p, "right") || eq(p, "bottom") || eq(p, "inset") { return true }
+    if eq(p, "width") || eq(p, "height") { return true }
+    if eq(p, "padding") || eq(p, "padding-top") || eq(p, "padding-right") || eq(p, "padding-bottom") || eq(p, "padding-left") { return true }
+    if eq(p, "margin") || eq(p, "margin-top") || eq(p, "margin-right") || eq(p, "margin-bottom") || eq(p, "margin-left") { return true }
+    if eq(p, "flex-direction") || eq(p, "justify-content") || eq(p, "align-items") || eq(p, "gap") || eq(p, "row-gap") || eq(p, "column-gap") || eq(p, "flex") || eq(p, "flex-grow") { return true }
+    if eq(p, "grid-template-columns") { return true }
+    if eq(p, "background") || eq(p, "background-color") || eq(p, "background-image") || eq(p, "color") { return true }
+    if eq(p, "font-family") || eq(p, "font-size") || eq(p, "font-weight") || eq(p, "line-height") || eq(p, "letter-spacing") || eq(p, "text-align") || eq(p, "text-transform") || eq(p, "white-space") { return true }
+    if eq(p, "border") || eq(p, "border-width") || eq(p, "border-color") || eq(p, "border-radius") { return true }
+    if eq(p, "opacity") || eq(p, "z-index") || eq(p, "overflow") || eq(p, "overflow-x") || eq(p, "overflow-y") || eq(p, "visibility") { return true }
+    if eq(p, "mix-blend-mode") || eq(p, "transform") || eq(p, "box-shadow") || eq(p, "filter") || eq(p, "backdrop-filter") || eq(p, "-webkit-backdrop-filter") { return true }
+    if eq(p, "animation") || eq(p, "animation-name") || eq(p, "animation-duration") || eq(p, "animation-delay") || eq(p, "animation-timing-function") { return true }
+    return false
 }
 
 /// Compute cascaded styles for every node in `doc` at `time_sec`.
