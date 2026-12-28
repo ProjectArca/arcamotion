@@ -5,7 +5,7 @@ import {
     reset_state, clear, fill_rect, fill_rrect, stroke_rrect,
     fill_gradient_linear, fill_gradient_radial, fill_circle, stroke_circle,
     draw_line, font_draw, path_begin, path_svg_d, path_fill, path_stroke,
-    blit, exec_canvas_cmds, box_shadow, save, restore, clip_rect,
+    blit, blit_subrect, fill_border_sides, exec_canvas_cmds, box_shadow, save, restore, clip_rect,
     translate, scale, rotate, mul_alpha, set_blend, blur, color_filter, grain,
     backdrop_blur_rrect, blur_layer_begin, blur_layer_end
 } from "raster"
@@ -16,7 +16,7 @@ import {
     OP_SVG_PATH_FILL, OP_SVG_PATH_STROKE, OP_IMAGE, OP_CANVAS, OP_SHADOW,
     OP_SAVE, OP_RESTORE, OP_CLIP, OP_TRANSLATE, OP_SCALE, OP_ROTATE,
     OP_ALPHA, OP_BLEND, OP_BLUR, OP_COLOR_FILTER, OP_GRAIN,
-    OP_BACKDROP_BLUR, OP_BLUR_BEGIN, OP_BLUR_END
+    OP_BACKDROP_BLUR, OP_BLUR_BEGIN, OP_BLUR_END, OP_IMAGE_SUBRECT, OP_BORDER_SIDES
 } from "@/gfx/scene"
 
 export fn execute_scene(root_buf: i64, scene: Scene) needs { Stdio } {
@@ -101,6 +101,11 @@ export fn execute_scene(root_buf: i64, scene: Scene) needs { Stdio } {
                     buf = prev
                 }
             }
+        } else if k == OP_IMAGE_SUBRECT() {
+            blit_subrect(buf, op.i0, op.p0, op.p1, op.p2, op.p3, op.x, op.y, op.w, op.h, 1.0, op.i1)
+        } else if k == OP_BORDER_SIDES() {
+            let cl = to_i64(parse_f64(op.s0))
+            fill_border_sides(buf, op.x, op.y, op.w, op.h, op.p0, op.p1, op.p2, op.p3, op.rgba, op.i0, op.i1, cl)
         }
         i = i + 1
     }

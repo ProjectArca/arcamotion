@@ -351,7 +351,7 @@ export fn run_check(o: RenderOpts) -> i64 needs { Fs, Stdio } {
 }
 
 /// `arcamotion snapshot <page.html> --at 0,1,2 [-o prefix]` still PNG exporter.
-export fn run_snapshot(o: RenderOpts) -> i64 needs { Fs, Stdio, Clock } {
+export fn run_snapshot(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
     if is_empty(o.input) {
         println("error: missing input HTML file or folder. Run 'arcamotion snapshot --help'.")
         return 1

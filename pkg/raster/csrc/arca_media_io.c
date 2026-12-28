@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -345,4 +346,92 @@ int64_t arca_media_argc(void) {
 
 const char *arca_media_argv(int64_t idx) {
     return arca_env_args((int)idx);
+}
+
+const char *arca_media_get_env(const char *name) {
+    if (!name || !name[0]) return "";
+    const char *v = getenv(name);
+    return v ? v : "";
+}
+
+/* Frame-accurate `<video>` decoder via cached sequential FFmpeg RGBA pipe */
+#define MAX_VID_SLOTS 16
+typedef struct {
+    int in_use;
+    char path[PATH_MAX];
+    int w, h;
+    double fps;
+    double cur_t;
+    FILE *fp;
+    int64_t buf_h;
+} ArcaVideoSlot;
+
+static ArcaVideoSlot g_vids[MAX_VID_SLOTS];
+
+int64_t arca_media_video_frame(const char *path, double time_sec, int64_t w, int64_t h, double fps) {
+    if (!path || !path[0] || w <= 0 || h <= 0) return 0;
+    if (fps <= 0.1) fps = 30.0;
+    if (time_sec < 0.0) time_sec = 0.0;
+
+    ArcaVideoSlot *slot = NULL;
+    for (int i = 0; i < MAX_VID_SLOTS; i++) {
+        if (g_vids[i].in_use && strcmp(g_vids[i].path, path) == 0 && g_vids[i].w == (int)w && g_vids[i].h == (int)h) {
+            slot = &g_vids[i];
+            break;
+        }
+    }
+    if (!slot) {
+        for (int i = 0; i < MAX_VID_SLOTS; i++) {
+            if (!g_vids[i].in_use) { slot = &g_vids[i]; break; }
+        }
+        if (!slot) return 0;
+        memset(slot, 0, sizeof(*slot));
+        slot->in_use = 1;
+        snprintf(slot->path, sizeof(slot->path), "%s", path);
+        slot->w = (int)w;
+        slot->h = (int)h;
+        slot->fps = fps;
+        slot->cur_t = -999.0;
+        slot->buf_h = arca_raster_alloc_buf((int)w, (int)h);
+        if (slot->buf_h <= 0) { slot->in_use = 0; return 0; }
+    }
+
+    double frame_dt = 1.0 / slot->fps;
+    /* Already decoded this exact frame? */
+    if (slot->fp && fabs(time_sec - slot->cur_t) < frame_dt * 0.45) {
+        return slot->buf_h;
+    }
+
+    ArcaPixelBuf *b = arca_raster_get_buf(slot->buf_h);
+    if (!b || !b->pixels) return 0;
+    size_t need = (size_t)slot->w * (size_t)slot->h * 4;
+
+    /* If non-sequential seek or backward seek, reopen FFmpeg stream at `time_sec` */
+    if (!slot->fp || time_sec < slot->cur_t || (time_sec - slot->cur_t) > frame_dt * 6.0) {
+        if (slot->fp) { pclose(slot->fp); slot->fp = NULL; }
+        char cmd[PATH_MAX + 512];
+        snprintf(cmd, sizeof(cmd),
+                 "ffmpeg -v error -ss %.4f -i \"%s\" -vf \"fps=%.4f,scale=%d:%d:flags=bilinear\" -f rawvideo -pix_fmt rgba - 2>/dev/null",
+                 time_sec, path, slot->fps, slot->w, slot->h);
+        slot->fp = popen(cmd, "r");
+        if (!slot->fp) return 0;
+        size_t got = fread(b->pixels, 1, need, slot->fp);
+        if (got < need) { pclose(slot->fp); slot->fp = NULL; return 0; }
+        slot->cur_t = time_sec;
+        return slot->buf_h;
+    }
+
+    /* Sequential forward advance (reads 1..5 frames directly from open pipe!) */
+    int steps = (int)round((time_sec - slot->cur_t) / frame_dt);
+    if (steps < 1) steps = 1;
+    for (int s = 0; s < steps; s++) {
+        size_t got = fread(b->pixels, 1, need, slot->fp);
+        if (got < need) {
+            pclose(slot->fp);
+            slot->fp = NULL;
+            break;
+        }
+        slot->cur_t += frame_dt;
+    }
+    return slot->buf_h;
 }

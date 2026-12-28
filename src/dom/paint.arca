@@ -5,13 +5,13 @@ import {
     len, is_empty, eq, trim, contains, starts_with,
     find, sub, slice, split, split_count, replace, lower, upper
 } from "std/string"
-import { font_measure } from "raster"
+import { font_measure, load_image, width, height, video_frame } from "raster"
 import { parse_color, rgba_pack } from "@/geom/index"
 import {
     Scene, scene_new, push_rect, push_rrect, push_border,
     push_linear_grad, push_radial_grad, push_circle, push_stroke_circle,
     push_line, push_text, push_svg_path_fill, push_svg_path_stroke,
-    push_image, push_canvas, push_shadow, push_save, push_restore,
+    push_image, push_image_subrect, push_border_sides, push_canvas, push_shadow, push_save, push_restore,
     push_clip, push_translate, push_scale, push_rotate, push_alpha,
     push_blend, push_blur, push_color_filter,
     push_backdrop_blur, push_blur_begin, push_blur_end
@@ -246,7 +246,18 @@ fn paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64
     }
 }
 
-fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, scene: Scene, nid: i64) needs { Stdio } {
+fn resolve_bg_image(doc: Document, url: string) -> i64 needs { Fs, Stdio } {
+    if is_empty(url) || starts_with(url, "http://") || starts_with(url, "https://") || starts_with(url, "data:") { return 0 }
+    let cached = doc.img_cache.get(url)
+    if cached > 0 { return cached }
+    let clean = if starts_with(url, "./") { slice(url, 2) } else { url }
+    let full = if starts_with(clean, "/") || is_empty(doc.base_dir) { clean } else { doc.base_dir + "/" + clean }
+    let ih = load_image(full)
+    if ih > 0 { doc.img_cache.set(url, ih) }
+    return ih
+}
+
+fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, scene: Scene, nid: i64, time_sec: f64) needs { Fs, Process, Stdio } {
     let nd = doc.nodes.get(nid)
     let st = styles.get(nid)
     let bx = boxes.get(nid)
@@ -310,9 +321,40 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             }
         }
 
-        // Border
+        // Background image (`background-image: url(...)` + `background-size` + `background-position` sprite atlas!)
+        if !is_empty(st.bg_img_url) {
+            let bih = resolve_bg_image(doc, st.bg_img_url)
+            if bih > 0 {
+                let iw = to_f64(width(bih))
+                let ih = to_f64(height(bih))
+                if iw > 0.0 && ih > 0.0 {
+                    if eq(st.bg_size_mode, "explicit") && st.bg_size_pct && st.bg_size_x > 0.0 && st.bg_size_y > 0.0 {
+                        // Sprite atlas formula (CSS background-size: W% H%; background-position: X% Y%)
+                        let sw = iw * 100.0 / st.bg_size_x
+                        let sh = ih * 100.0 / st.bg_size_y
+                        let sx = if st.bg_pos_pct { (iw - sw) * (st.bg_pos_x / 100.0) } else { 0.0 - st.bg_pos_x }
+                        let sy = if st.bg_pos_pct { (ih - sh) * (st.bg_pos_y / 100.0) } else { 0.0 - st.bg_pos_y }
+                        push_image_subrect(scene, bih, f_max(0.0, sx), f_max(0.0, sy), f_min(iw, sw), f_min(ih, sh), bx.x, bx.y, bx.w, bx.h, st.mix_blend)
+                    } else if eq(st.bg_size_mode, "cover") {
+                        let scale_f = f_max(bx.w / iw, bx.h / ih)
+                        let sw = bx.w / scale_f
+                        let sh = bx.h / scale_f
+                        let sx = (iw - sw) * (st.bg_pos_x / 100.0)
+                        let sy = (ih - sh) * (st.bg_pos_y / 100.0)
+                        push_image_subrect(scene, bih, f_max(0.0, sx), f_max(0.0, sy), f_min(iw, sw), f_min(ih, sh), bx.x, bx.y, bx.w, bx.h, st.mix_blend)
+                    } else {
+                        push_image(scene, bih, bx.x, bx.y, bx.w, bx.h, 1.0, st.mix_blend)
+                    }
+                }
+            }
+        }
+
+        // Border (4-side uniform or per-side directional border / CSS triangle)
         if st.border_w > 0.0 && (st.border_rgba & 255) > 0 {
             push_border(scene, bx.x, bx.y, bx.w, bx.h, rad, st.border_w, st.border_rgba)
+        }
+        if st.bt_w > 0.0 || st.br_w > 0.0 || st.bb_w > 0.0 || st.bl_w > 0.0 {
+            push_border_sides(scene, bx.x, bx.y, bx.w, bx.h, st.bt_w, st.br_w, st.bb_w, st.bl_w, st.bt_rgba, st.br_rgba, st.bb_rgba, st.bl_rgba)
         }
 
         // Overflow clip for children
@@ -320,9 +362,42 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             push_clip(scene, bx.x, bx.y, bx.w, bx.h)
         }
 
-        // <img> element
+        // <img> element (with `object-fit: cover | contain | fill`)
         if eq(nd.tag, "img") && nd.img_handle > 0 {
-            push_image(scene, nd.img_handle, bx.x, bx.y, bx.w, bx.h, 1.0, st.mix_blend)
+            if eq(st.object_fit, "cover") || eq(st.object_fit, "contain") {
+                let iw = to_f64(width(nd.img_handle))
+                let ih = to_f64(height(nd.img_handle))
+                if iw > 0.0 && ih > 0.0 {
+                    if eq(st.object_fit, "cover") {
+                        let sc = f_max(bx.w / iw, bx.h / ih)
+                        let sw = bx.w / sc; let sh = bx.h / sc
+                        push_image_subrect(scene, nd.img_handle, (iw - sw) * 0.5, (ih - sh) * 0.5, sw, sh, bx.x, bx.y, bx.w, bx.h, st.mix_blend)
+                    } else {
+                        let sc = f_min(bx.w / iw, bx.h / ih)
+                        let dw = iw * sc; let dh = ih * sc
+                        push_image(scene, nd.img_handle, bx.x + (bx.w - dw) * 0.5, bx.y + (bx.h - dh) * 0.5, dw, dh, 1.0, st.mix_blend)
+                    }
+                }
+            } else {
+                push_image(scene, nd.img_handle, bx.x, bx.y, bx.w, bx.h, 1.0, st.mix_blend)
+            }
+        }
+
+        // <video> element (frame-accurate FFmpeg RGBA stream)
+        if eq(nd.tag, "video") && !is_empty(nd.src) && !starts_with(nd.src, "http://") && !starts_with(nd.src, "https://") {
+            let vclean = if starts_with(nd.src, "./") { slice(nd.src, 2) } else { nd.src }
+            let vfull = if starts_with(vclean, "/") || is_empty(doc.base_dir) { vclean } else { doc.base_dir + "/" + vclean }
+            let trim_a = get_attr(nd.attrs, "data-trim-start")
+            let rate_a = get_attr(nd.attrs, "data-playback-rate")
+            let trim_s = if !is_empty(trim_a) { parse_f64(trim_a) } else { 0.0 }
+            let rate = if !is_empty(rate_a) { parse_f64(rate_a) } else { 1.0 }
+            let local_t = trim_s + f_max(0.0, time_sec - nd.data_start) * (if rate > 0.0 { rate } else { 1.0 })
+            let vw_i = to_i64(f_max(2.0, f_round(bx.w)))
+            let vh_i = to_i64(f_max(2.0, f_round(bx.h)))
+            let vbh = video_frame(vfull, local_t, vw_i, vh_i, to_f64(doc.fps))
+            if vbh > 0 {
+                push_image(scene, vbh, bx.x, bx.y, bx.w, bx.h, 1.0, st.mix_blend)
+            }
         }
 
         // <canvas> element (commands emitted by JSC prelude)
@@ -421,7 +496,7 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             let cz = styles.get(cid).z_index
             let match_p = (pass == 0 && cz < 0) || (pass == 1 && cz == 0) || (pass == 2 && cz > 0)
             if match_p {
-                paint_node(doc, styles, boxes, scene, cid)
+                paint_node(doc, styles, boxes, scene, cid, time_sec)
             }
             ki = ki + 1
         }
@@ -433,7 +508,7 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
 }
 
 /// Build a full `Scene` display list from a laid-out DOM document.
-export fn paint_document(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, w: i64, h: i64) -> Scene needs { Stdio } {
+export fn paint_document(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, w: i64, h: i64, time_sec: f64) -> Scene needs { Fs, Process, Stdio } {
     let body_id = find_tag(doc, "body")
     let bg = if body_id > 0 && (styles.get(body_id).bg_rgba & 255) > 0 {
         styles.get(body_id).bg_rgba
@@ -442,7 +517,7 @@ export fn paint_document(doc: Document, styles: List<ComputedStyle>, boxes: List
     }
     let scene = scene_new(w, h, bg)
     if doc.nodes.len() > 0 {
-        paint_node(doc, styles, boxes, scene, 0)
+        paint_node(doc, styles, boxes, scene, 0, time_sec)
     }
     // Apply root/body CSS filter if set
     if body_id > 0 {

@@ -1734,6 +1734,93 @@ void arca_raster_blit(int64_t dst_h, int64_t src_h, double dx, double dy, double
     }
 }
 
+void arca_raster_blit_subrect(int64_t dst_h, int64_t src_h,
+                              double sx, double sy, double sw, double sh,
+                              double dx, double dy, double dw, double dh,
+                              double alpha, int64_t blend_mode) {
+    ArcaPixelBuf *dst = arca_raster_get_buf(dst_h);
+    ArcaPixelBuf *src = arca_raster_get_buf(src_h);
+    if (!dst || !src || dw <= 0.0 || dh <= 0.0 || sw <= 0.0 || sh <= 0.0) return;
+
+    double eff_a = clamp_d(alpha * dst->state.alpha, 0.0, 1.0);
+    if (eff_a <= 0.001) return;
+    int bm = (blend_mode > 0) ? (int)blend_mode : dst->state.blend_mode;
+
+    double x0, y0, x1, y1;
+    xform_pt(&dst->state, dx, dy, &x0, &y0);
+    xform_pt(&dst->state, dx + dw, dy + dh, &x1, &y1);
+    if (x0 > x1) { double t = x0; x0 = x1; x1 = t; }
+    if (y0 > y1) { double t = y0; y0 = y1; y1 = t; }
+    double rw = x1 - x0, rh = y1 - y0;
+    if (rw <= 0.0 || rh <= 0.0) return;
+
+    int ix0 = clamp_i((int)floor(x0), dst->state.clip_x0, dst->state.clip_x1);
+    int iy0 = clamp_i((int)floor(y0), dst->state.clip_y0, dst->state.clip_y1);
+    int ix1 = clamp_i((int)ceil(x1), dst->state.clip_x0, dst->state.clip_x1);
+    int iy1 = clamp_i((int)ceil(y1), dst->state.clip_y0, dst->state.clip_y1);
+
+    for (int py = iy0; py < iy1; py++) {
+        double v = ((double)py + 0.5 - y0) / rh;
+        int isy = clamp_i((int)floor(sy + v * sh), 0, src->height - 1);
+        const uint8_t *srow = src->pixels + (size_t)isy * (size_t)src->width * 4;
+        uint8_t *drow = dst->pixels + (size_t)py * (size_t)dst->width * 4;
+        for (int px = ix0; px < ix1; px++) {
+            double u = ((double)px + 0.5 - x0) / rw;
+            int isx = clamp_i((int)floor(sx + u * sw), 0, src->width - 1);
+            const uint8_t *sp = srow + (size_t)isx * 4;
+            if (sp[3] == 0) continue;
+            uint8_t ea = (eff_a >= 0.999) ? sp[3] : (uint8_t)round((double)sp[3] * eff_a);
+            blend_pixel_mode(drow + (size_t)px * 4, sp[0], sp[1], sp[2], ea, bm);
+        }
+    }
+}
+
+void arca_raster_fill_border_sides(int64_t h, double x, double y, double w, double hh,
+                                   double bt, double br, double bb, double bl,
+                                   int64_t ct, int64_t cr, int64_t cb, int64_t cl) {
+    /* Pure CSS border triangle when content box is tiny and borders form a triangle */
+    if (w <= 2.0 && hh <= 2.0 && (bt > 0.0 || br > 0.0 || bb > 0.0 || bl > 0.0)) {
+        double tw = bl + br, th = bt + bb;
+        if (bt > 0.0 && (ct & 255) > 0 && bl > 0.0 && br > 0.0) {
+            arca_raster_path_begin(h);
+            arca_raster_path_move(h, x, y);
+            arca_raster_path_line(h, x + tw, y);
+            arca_raster_path_line(h, x + bl, y + bt);
+            arca_raster_path_close(h);
+            arca_raster_path_fill(h, ct, 0);
+        }
+        if (bl > 0.0 && (cl & 255) > 0 && bt > 0.0 && bb > 0.0) {
+            arca_raster_path_begin(h);
+            arca_raster_path_move(h, x, y);
+            arca_raster_path_line(h, x, y + th);
+            arca_raster_path_line(h, x + bl, y + bt);
+            arca_raster_path_close(h);
+            arca_raster_path_fill(h, cl, 0);
+        }
+        if (br > 0.0 && (cr & 255) > 0 && bt > 0.0 && bb > 0.0) {
+            arca_raster_path_begin(h);
+            arca_raster_path_move(h, x + tw, y);
+            arca_raster_path_line(h, x + tw, y + th);
+            arca_raster_path_line(h, x + bl, y + bt);
+            arca_raster_path_close(h);
+            arca_raster_path_fill(h, cr, 0);
+        }
+        if (bb > 0.0 && (cb & 255) > 0 && bl > 0.0 && br > 0.0) {
+            arca_raster_path_begin(h);
+            arca_raster_path_move(h, x, y + th);
+            arca_raster_path_line(h, x + tw, y + th);
+            arca_raster_path_line(h, x + bl, y + bt);
+            arca_raster_path_close(h);
+            arca_raster_path_fill(h, cb, 0);
+        }
+        return;
+    }
+    if (bt > 0.0 && (ct & 255) > 0) arca_raster_fill_rect(h, x, y, w, bt, ct);
+    if (bb > 0.0 && (cb & 255) > 0) arca_raster_fill_rect(h, x, y + hh - bb, w, bb, cb);
+    if (bl > 0.0 && (cl & 255) > 0) arca_raster_fill_rect(h, x, y, bl, hh, cl);
+    if (br > 0.0 && (cr & 255) > 0) arca_raster_fill_rect(h, x + w - br, y, br, hh, cr);
+}
+
 /* Fast Canvas 2D batch command executor (eliminates per-draw-call FFI overhead!)
  * Format: newline-delimited commands:
  *   F <rgba_hex>   -> fillStyle

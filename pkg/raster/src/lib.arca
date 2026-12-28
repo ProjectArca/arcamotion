@@ -33,6 +33,8 @@ extern fn arca_raster_blur_layer_end(layer_h: i64) -> i64
 extern fn arca_raster_color_filter(h: i64, brightness: f64, contrast: f64, saturate: f64, grayscale: f64, invert: f64)
 extern fn arca_raster_grain(h: i64, seed: i64, intensity: f64)
 extern fn arca_raster_blit(dst_h: i64, src_h: i64, dx: f64, dy: f64, dw: f64, dh: f64, alpha: f64, blend_mode: i64)
+extern fn arca_raster_blit_subrect(dst_h: i64, src_h: i64, sx: f64, sy: f64, sw: f64, sh: f64, dx: f64, dy: f64, dw: f64, dh: f64, alpha: f64, blend_mode: i64)
+extern fn arca_raster_fill_border_sides(h: i64, x: f64, y: f64, w: f64, hh: f64, bt: f64, br: f64, bb: f64, bl: f64, ct: i64, cr: i64, cb: i64, cl: i64)
 extern fn arca_raster_path_begin(h: i64)
 extern fn arca_raster_path_move(h: i64, x: f64, y: f64)
 extern fn arca_raster_path_line(h: i64, x: f64, y: f64)
@@ -87,6 +89,8 @@ extern fn arca_media_bin_write_file(h: i64, path: string) -> i64
 extern fn arca_media_bin_destroy(h: i64)
 extern fn arca_media_argc() -> i64
 extern fn arca_media_argv(idx: i64) -> string
+extern fn arca_media_get_env(name: string) -> string
+extern fn arca_media_video_frame(path: string, time_sec: f64, w: i64, h: i64, fps: f64) -> i64
 
 export fn create(w: i64, h: i64) -> i64 needs { Stdio } { return arca_raster_create(w, h) }
 export fn destroy(h: i64) needs { Stdio } { arca_raster_destroy(h) }
@@ -120,6 +124,8 @@ export fn blur_layer_end(layer_h: i64) -> i64 needs { Stdio } { return arca_rast
 export fn color_filter(h: i64, brightness: f64, contrast: f64, saturate: f64, grayscale: f64, invert: f64) needs { Stdio } { arca_raster_color_filter(h, brightness, contrast, saturate, grayscale, invert) }
 export fn grain(h: i64, seed: i64, intensity: f64) needs { Stdio } { arca_raster_grain(h, seed, intensity) }
 export fn blit(dst_h: i64, src_h: i64, dx: f64, dy: f64, dw: f64, dh: f64, alpha: f64, blend_mode: i64) needs { Stdio } { arca_raster_blit(dst_h, src_h, dx, dy, dw, dh, alpha, blend_mode) }
+export fn blit_subrect(dst_h: i64, src_h: i64, sx: f64, sy: f64, sw: f64, sh: f64, dx: f64, dy: f64, dw: f64, dh: f64, alpha: f64, blend_mode: i64) needs { Stdio } { arca_raster_blit_subrect(dst_h, src_h, sx, sy, sw, sh, dx, dy, dw, dh, alpha, blend_mode) }
+export fn fill_border_sides(h: i64, x: f64, y: f64, w: f64, hh: f64, bt: f64, br: f64, bb: f64, bl: f64, ct: i64, cr: i64, cb: i64, cl: i64) needs { Stdio } { arca_raster_fill_border_sides(h, x, y, w, hh, bt, br, bb, bl, ct, cr, cb, cl) }
 export fn path_begin(h: i64) needs { Stdio } { arca_raster_path_begin(h) }
 export fn path_move(h: i64, x: f64, y: f64) needs { Stdio } { arca_raster_path_move(h, x, y) }
 export fn path_line(h: i64, x: f64, y: f64) needs { Stdio } { arca_raster_path_line(h, x, y) }
@@ -175,3 +181,5 @@ export fn bin_write_file(h: i64, path: string) -> bool needs { Fs, Stdio } { ret
 export fn bin_destroy(h: i64) needs { Stdio } { arca_media_bin_destroy(h) }
 export fn argc() -> i64 needs { Stdio } { return arca_media_argc() }
 export fn argv(idx: i64) -> string needs { Stdio } { return arca_media_argv(idx) }
+export fn get_env(name: string) -> string needs { Stdio } { return arca_media_get_env(name) }
+export fn video_frame(path: string, time_sec: f64, w: i64, h: i64, fps: f64) -> i64 needs { Process, Fs, Stdio } { return arca_media_video_frame(path, time_sec, w, h, fps) }

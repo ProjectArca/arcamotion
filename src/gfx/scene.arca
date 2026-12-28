@@ -1,7 +1,7 @@
 /// Pure sans-I/O display-list scene graph for ArcaMotion with deterministic hashing for tile/frame reuse.
 
 import { List } from "std/list"
-import { len, is_empty, eq, sub, find } from "std/string"
+import { len, is_empty, eq, sub, find, to_string } from "std/string"
 
 // DrawOp kind constants
 export fn OP_RECT() -> i64 { return 1 }
@@ -32,6 +32,8 @@ export fn OP_GRAIN() -> i64 { return 25 }
 export fn OP_BACKDROP_BLUR() -> i64 { return 26 }
 export fn OP_BLUR_BEGIN() -> i64 { return 27 }
 export fn OP_BLUR_END() -> i64 { return 28 }
+export fn OP_IMAGE_SUBRECT() -> i64 { return 29 }
+export fn OP_BORDER_SIDES() -> i64 { return 30 }
 
 export struct DrawOp {
     kind: i64,
@@ -226,6 +228,23 @@ export fn push_blur_begin(s: Scene, x: f64, y: f64, w: f64, h: f64, blur_r: f64)
 
 export fn push_blur_end(s: Scene) {
     s.ops.push(op_empty(OP_BLUR_END()))
+}
+
+export fn push_image_subrect(s: Scene, img_handle: i64, sx: f64, sy: f64, sw: f64, sh: f64, dx: f64, dy: f64, dw: f64, dh: f64, blend: i64) {
+    let mut op = op_empty(OP_IMAGE_SUBRECT())
+    op.x = dx; op.y = dy; op.w = dw; op.h = dh
+    op.p0 = sx; op.p1 = sy; op.p2 = sw; op.p3 = sh
+    op.i0 = img_handle; op.i1 = blend
+    s.ops.push(op)
+}
+
+export fn push_border_sides(s: Scene, x: f64, y: f64, w: f64, h: f64, bt: f64, br: f64, bb: f64, bl: f64, ct: i64, cr: i64, cb: i64, cl: i64) {
+    let mut op = op_empty(OP_BORDER_SIDES())
+    op.x = x; op.y = y; op.w = w; op.h = h
+    op.p0 = bt; op.p1 = br; op.p2 = bb; op.p3 = bl
+    op.rgba = ct; op.i0 = cr; op.i1 = cb
+    op.s0 = to_string(cl)
+    s.ops.push(op)
 }
 
 fn fnv_mix(h: i64, v: i64) -> i64 {

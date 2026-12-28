@@ -486,18 +486,46 @@ int64_t arca_raster_load_image(const char *path) {
     if (!path || !path[0]) return 0;
     int w = 0, h = 0, comp = 0;
     unsigned char *px = stbi_load(path, &w, &h, &comp, 4);
-    if (!px || w <= 0 || h <= 0) {
-        if (px) stbi_image_free(px);
-        return 0;
-    }
-    int64_t bh = arca_raster_alloc_buf(w, h);
-    ArcaPixelBuf *b = arca_raster_get_buf(bh);
-    if (!b) {
+    if (px && w > 0 && h > 0) {
+        int64_t bh = arca_raster_alloc_buf(w, h);
+        ArcaPixelBuf *b = arca_raster_get_buf(bh);
+        if (!b) { stbi_image_free(px); return 0; }
+        memcpy(b->pixels, px, (size_t)w * (size_t)h * 4);
         stbi_image_free(px);
+        return bh;
+    }
+    if (px) stbi_image_free(px);
+
+    /* Fallback for WebP / AVIF / HEIF / animated WebP via ffprobe + ffmpeg RGBA pipe */
+    char probe_cmd[2048];
+    snprintf(probe_cmd, sizeof(probe_cmd),
+             "ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x \"%s\" 2>/dev/null",
+             path);
+    FILE *pf = popen(probe_cmd, "r");
+    if (!pf) return 0;
+    int pw = 0, ph = 0;
+    if (fscanf(pf, "%dx%d", &pw, &ph) != 2 || pw <= 0 || ph <= 0 || pw > 8192 || ph > 8192) {
+        pclose(pf);
         return 0;
     }
-    memcpy(b->pixels, px, (size_t)w * (size_t)h * 4);
-    stbi_image_free(px);
+    pclose(pf);
+
+    int64_t bh = arca_raster_alloc_buf(pw, ph);
+    ArcaPixelBuf *b = arca_raster_get_buf(bh);
+    if (!b) return 0;
+    char dec_cmd[2048];
+    snprintf(dec_cmd, sizeof(dec_cmd),
+             "ffmpeg -v error -i \"%s\" -vframes 1 -f rawvideo -pix_fmt rgba - 2>/dev/null",
+             path);
+    FILE *df = popen(dec_cmd, "r");
+    if (!df) { arca_raster_destroy(bh); return 0; }
+    size_t need = (size_t)pw * (size_t)ph * 4;
+    size_t got = fread(b->pixels, 1, need, df);
+    pclose(df);
+    if (got < need) {
+        arca_raster_destroy(bh);
+        return 0;
+    }
     return bh;
 }
 

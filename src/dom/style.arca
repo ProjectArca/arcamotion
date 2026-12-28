@@ -31,11 +31,16 @@ export struct ComputedStyle {
     align_items: string,   // stretch | flex-start | center | flex-end
     gap: f64,
     flex_grow: f64,
+    align_self: string,
     grid_cols: i64,
     bg_rgba: i64,
     bg_grad_kind: i64,     // 0=none, 1=linear, 2=radial
     bg_grad_angle: f64,
     bg_grad_stops: string,
+    bg_img_url: string,
+    bg_size_x: f64, bg_size_y: f64, bg_size_pct: bool, bg_size_mode: string,
+    bg_pos_x: f64, bg_pos_y: f64, bg_pos_pct: bool,
+    object_fit: string,
     color_rgba: i64,
     font_family: string,
     font_size: f64,
@@ -48,6 +53,8 @@ export struct ComputedStyle {
     white_space: string,   // normal | nowrap | pre | pre-wrap
     border_w: f64,
     border_rgba: i64,
+    bt_w: f64, br_w: f64, bb_w: f64, bl_w: f64,
+    bt_rgba: i64, br_rgba: i64, bb_rgba: i64, bl_rgba: i64,
     border_radius: f64,
     opacity: f64,
     z_index: i64,
@@ -104,11 +111,16 @@ export fn default_style(tag: string) -> ComputedStyle {
         align_items: "stretch",
         gap: 0.0,
         flex_grow: 0.0,
+        align_self: "auto",
         grid_cols: 0,
         bg_rgba: 0,
         bg_grad_kind: 0,
         bg_grad_angle: 180.0,
         bg_grad_stops: "",
+        bg_img_url: "",
+        bg_size_x: 100.0, bg_size_y: 100.0, bg_size_pct: true, bg_size_mode: "auto",
+        bg_pos_x: 0.0, bg_pos_y: 0.0, bg_pos_pct: true,
+        object_fit: "fill",
         color_rgba: rgba_pack(255, 255, 255, 255),
         font_family: "sans-serif",
         font_size: fsz,
@@ -121,6 +133,8 @@ export fn default_style(tag: string) -> ComputedStyle {
         white_space: if eq(tag, "pre") { "pre" } else { "normal" },
         border_w: 0.0,
         border_rgba: 0,
+        bt_w: 0.0, br_w: 0.0, bb_w: 0.0, bl_w: 0.0,
+        bt_rgba: 0, br_rgba: 0, bb_rgba: 0, bl_rgba: 0,
         border_radius: 0.0,
         opacity: 1.0,
         z_index: 0,
@@ -539,6 +553,12 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
     else if eq(prop, "flex") || eq(prop, "flex-grow") {
         out.flex_grow = parse_f64(split(val, " ", 0))
     }
+    else if eq(prop, "align-self") {
+        out.align_self = vl
+    }
+    else if eq(prop, "object-fit") {
+        out.object_fit = vl
+    }
     else if eq(prop, "grid-template-columns") {
         if starts_with(vl, "repeat(") {
             let inner = sub(vl, 7, len(vl) - 1)
@@ -557,6 +577,14 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
         } else if contains(vl, "radial-gradient(") {
             out.bg_grad_kind = 2
             out.bg_grad_stops = parse_gradient_stops(val)
+        } else if contains(vl, "url(") {
+            let up = find(vl, "url(")
+            let ue = find_from(val, ")", up + 4)
+            if ue > up + 4 {
+                let mut u = trim(sub(val, up + 4, ue))
+                u = replace(replace(u, "'", ""), "\"", "")
+                out.bg_img_url = u
+            }
         } else {
             let c = parse_color(val)
             if c >= 0 {
@@ -564,6 +592,29 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
                 if eq(prop, "background") { out.bg_grad_kind = 0 }
             }
         }
+    }
+    else if eq(prop, "background-size") {
+        if eq(vl, "cover") || eq(vl, "contain") || eq(vl, "auto") {
+            out.bg_size_mode = vl
+        } else {
+            let mut s = vl
+            while contains(s, "  ") { s = replace(s, "  ", " ") }
+            let t0 = split(s, " ", 0)
+            let t1 = if split_count(s, " ") >= 2 { split(s, " ", 1) } else { t0 }
+            out.bg_size_mode = "explicit"
+            out.bg_size_pct = ends_with(t0, "%")
+            out.bg_size_x = parse_f64(t0)
+            out.bg_size_y = parse_f64(t1)
+        }
+    }
+    else if eq(prop, "background-position") {
+        let mut s = vl
+        while contains(s, "  ") { s = replace(s, "  ", " ") }
+        let t0 = split(s, " ", 0)
+        let t1 = if split_count(s, " ") >= 2 { split(s, " ", 1) } else { "50%" }
+        out.bg_pos_pct = ends_with(t0, "%") || eq(t0, "left") || eq(t0, "center") || eq(t0, "right")
+        out.bg_pos_x = if eq(t0, "left") { 0.0 } else if eq(t0, "center") { 50.0 } else if eq(t0, "right") { 100.0 } else { parse_f64(t0) }
+        out.bg_pos_y = if eq(t1, "top") { 0.0 } else if eq(t1, "center") { 50.0 } else if eq(t1, "bottom") { 100.0 } else { parse_f64(t1) }
     }
     else if eq(prop, "color") {
         let c = parse_color(val)
@@ -622,6 +673,21 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
             let bc = parse_color(col_part)
             if bc >= 0 { out.border_rgba = bc }
         }
+    }
+    else if eq(prop, "border-top") || eq(prop, "border-right") || eq(prop, "border-bottom") || eq(prop, "border-left") {
+        let mut bw = 0.0
+        let mut bc: i64 = 0
+        if !eq(vl, "none") && !eq(vl, "0") {
+            bw = parse_f64(split(val, " ", 0))
+            let sp2 = find(val, "solid ")
+            let col_part = if sp2 >= 0 { trim(slice(val, sp2 + 6)) } else { trim(split(val, " ", split_count(val, " ") - 1)) }
+            let parsed_c = parse_color(col_part)
+            if parsed_c >= 0 { bc = parsed_c }
+        }
+        if eq(prop, "border-top") { out.bt_w = bw; out.bt_rgba = bc }
+        else if eq(prop, "border-right") { out.br_w = bw; out.br_rgba = bc }
+        else if eq(prop, "border-bottom") { out.bb_w = bw; out.bb_rgba = bc }
+        else { out.bl_w = bw; out.bl_rgba = bc }
     }
     else if eq(prop, "border-width") { out.border_w = parse_f64(val) }
     else if eq(prop, "border-color") {
@@ -841,7 +907,7 @@ export fn compute_base_styles(doc: Document, sheet: Stylesheet, vw: f64, vh: f64
             st.letter_spacing = pst.letter_spacing
             st.text_align = pst.text_align
             st.text_transform = pst.text_transform
-            st.white_space = pst.white_space
+            if !eq(nd.tag, "pre") { st.white_space = pst.white_space }
         }
 
         if !nd.is_text && i > 0 {
@@ -935,11 +1001,11 @@ export fn is_supported_css_prop(prop_raw: string) -> bool {
     if eq(p, "width") || eq(p, "height") { return true }
     if eq(p, "padding") || eq(p, "padding-top") || eq(p, "padding-right") || eq(p, "padding-bottom") || eq(p, "padding-left") { return true }
     if eq(p, "margin") || eq(p, "margin-top") || eq(p, "margin-right") || eq(p, "margin-bottom") || eq(p, "margin-left") { return true }
-    if eq(p, "flex-direction") || eq(p, "justify-content") || eq(p, "align-items") || eq(p, "gap") || eq(p, "row-gap") || eq(p, "column-gap") || eq(p, "flex") || eq(p, "flex-grow") { return true }
+    if eq(p, "flex-direction") || eq(p, "justify-content") || eq(p, "align-items") || eq(p, "align-self") || eq(p, "gap") || eq(p, "row-gap") || eq(p, "column-gap") || eq(p, "flex") || eq(p, "flex-grow") { return true }
     if eq(p, "grid-template-columns") { return true }
-    if eq(p, "background") || eq(p, "background-color") || eq(p, "background-image") || eq(p, "color") { return true }
+    if eq(p, "background") || eq(p, "background-color") || eq(p, "background-image") || eq(p, "background-size") || eq(p, "background-position") || eq(p, "object-fit") || eq(p, "color") { return true }
     if eq(p, "font") || eq(p, "font-family") || eq(p, "font-size") || eq(p, "font-weight") || eq(p, "line-height") || eq(p, "letter-spacing") || eq(p, "text-align") || eq(p, "text-transform") || eq(p, "white-space") { return true }
-    if eq(p, "border") || eq(p, "border-width") || eq(p, "border-color") || eq(p, "border-radius") { return true }
+    if eq(p, "border") || eq(p, "border-top") || eq(p, "border-right") || eq(p, "border-bottom") || eq(p, "border-left") || eq(p, "border-width") || eq(p, "border-color") || eq(p, "border-radius") { return true }
     if eq(p, "opacity") || eq(p, "z-index") || eq(p, "overflow") || eq(p, "overflow-x") || eq(p, "overflow-y") || eq(p, "visibility") { return true }
     if eq(p, "mix-blend-mode") || eq(p, "transform") || eq(p, "transform-origin") || eq(p, "clip-path") || eq(p, "box-shadow") || eq(p, "filter") || eq(p, "backdrop-filter") || eq(p, "-webkit-backdrop-filter") { return true }
     if eq(p, "animation") || eq(p, "animation-name") || eq(p, "animation-duration") || eq(p, "animation-delay") || eq(p, "animation-timing-function") { return true }

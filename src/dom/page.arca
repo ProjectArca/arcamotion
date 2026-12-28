@@ -197,13 +197,13 @@ export fn page_seek_js(p: Page, time_sec: f64) needs { Fs, Stdio } {
 }
 
 /// Seek the page to `time_sec` and build its complete `Scene` display list.
-export fn page_scene_at(p: Page, time_sec: f64) -> Scene needs { Fs, Stdio } {
+export fn page_scene_at(p: Page, time_sec: f64) -> Scene needs { Fs, Process, Stdio } {
     page_seek_js(p, time_sec)
     let vw = to_f64(p.width)
     let vh = to_f64(p.height)
     let styles = compute_frame_styles(p.doc, p.sheet, p.base_styles, time_sec, vw, vh)
     let boxes = compute_layout(p.doc, styles, vw, vh)
-    return paint_document(p.doc, styles, boxes, p.width, p.height)
+    return paint_document(p.doc, styles, boxes, p.width, p.height, time_sec)
 }
 
 export fn page_close(p: Page) needs { Stdio } {

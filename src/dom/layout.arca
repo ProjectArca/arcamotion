@@ -91,7 +91,7 @@ fn estimate_intrinsic_w(doc: Document, styles: List<ComputedStyle>, nid: i64, ma
     let st = styles.get(nid)
     if st.has_width { return st.width }
     let nd = doc.nodes.get(nid)
-    if eq(nd.tag, "canvas") || eq(nd.tag, "svg") || eq(nd.tag, "img") {
+    if eq(nd.tag, "canvas") || eq(nd.tag, "svg") || eq(nd.tag, "img") || eq(nd.tag, "video") {
         let wa = get_attr(nd.attrs, "width")
         if !is_empty(wa) {
             let wv = parse_f64(wa)
@@ -145,7 +145,7 @@ fn estimate_intrinsic_h(doc: Document, styles: List<ComputedStyle>, nid: i64, bo
     let st = styles.get(nid)
     if st.has_height { return st.height }
     let nd = doc.nodes.get(nid)
-    if eq(nd.tag, "canvas") || eq(nd.tag, "svg") || eq(nd.tag, "img") {
+    if eq(nd.tag, "canvas") || eq(nd.tag, "svg") || eq(nd.tag, "img") || eq(nd.tag, "video") {
         let ha = get_attr(nd.attrs, "height")
         if !is_empty(ha) {
             let hv = parse_f64(ha)
@@ -336,11 +336,12 @@ fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox
                     base_sz
                 }
                 if is_col {
+                    let eff_align = if !eq(cst.align_self, "auto") { cst.align_self } else { st.align_items }
                     let cw = if cst.has_width { cst.width }
-                        else if eq(st.align_items, "stretch") { inner_w - cst.mar_l - cst.mar_r }
+                        else if eq(eff_align, "stretch") { inner_w - cst.mar_l - cst.mar_r }
                         else { estimate_intrinsic_w(doc, styles, cid, inner_w) }
-                    let cx = if eq(st.align_items, "center") { cx0 + (inner_w - cw) * 0.5 }
-                        else if eq(st.align_items, "flex-end") || eq(st.align_items, "end") { cx0 + inner_w - cw - cst.mar_r }
+                    let cx = if eq(eff_align, "center") { cx0 + (inner_w - cw) * 0.5 }
+                        else if eq(eff_align, "flex-end") || eq(eff_align, "end") { cx0 + inner_w - cw - cst.mar_r }
                         else { cx0 + cst.mar_l }
                     let cy = cy0 + cur + cst.mar_t
                     layout_node(doc, styles, boxes, cid, cx, cy, cw, main_sz, vw, vh)
@@ -425,13 +426,24 @@ fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox
                         if rn.is_text && eq(st.white_space, "pre") && contains(rn.text, "\n") {
                             let lcnt = split_count(rn.text, "\n")
                             if run_ids.len() == 0 {
-                                // Pure newline separator between inline spans in <pre>
-                                run_h = f_max(run_h, st.font_size * st.line_height * to_f64(lcnt - 1))
+                                if !is_empty(trim(rn.text)) {
+                                    let iw_pre = measure_inline_str(split(rn.text, "\n", 0), st)
+                                    let ih_pre = st.font_size * st.line_height * to_f64(lcnt)
+                                    run_ids.push(rid)
+                                    run_ws.push(iw_pre)
+                                    run_hs.push(ih_pre)
+                                    run_w = run_w + iw_pre
+                                    if ih_pre > run_h { run_h = ih_pre }
+                                } else if lcnt > 2 {
+                                    run_h = f_max(run_h, st.font_size * st.line_height * to_f64(lcnt - 2))
+                                }
                                 idx = idx + 1
                                 forced_nl = true
                                 break
                             } else {
-                                // Flush current line first; next iteration handles the newline
+                                if is_empty(trim(rn.text)) && lcnt == 2 {
+                                    idx = idx + 1
+                                }
                                 forced_nl = true
                                 break
                             }
