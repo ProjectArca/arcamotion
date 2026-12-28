@@ -22,7 +22,7 @@ jobs:
           - label: linux-x86_64
             os: ubuntu-latest
           - label: darwin-arm64
-            os: macos-14
+            os: macos-latest
 
     steps:
       - uses: actions/checkout@v4
