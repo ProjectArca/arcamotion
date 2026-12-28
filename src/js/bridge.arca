@@ -1,13 +1,17 @@
-/// JavaScriptCore DOM Bridge: syncs Arca DOM -> JSC, loads GSAP/HyperFrames scripts,
-/// and applies compact per-frame `seek(t)` mutations back onto the Arca DOM.
+/// JavaScript DOM Bridge: syncs Arca DOM <-> JSC/QuickJS, loads GSAP/HyperFrames scripts,
+/// applies dynamic DOM/SVG/Canvas 2D mutations back onto `doc.nodes`, and collects deduplicated JS errors.
 
+import { List } from "std/list"
 import {
     len, is_empty, eq, trim, starts_with, contains,
-    find, slice, sub, split, split_count, replace, to_string
+    find, slice, sub, replace, to_string, lower
 } from "std/string"
-import { read_text } from "raster"
+import { read_text, load_image } from "raster"
 import { JsVm, jsc_create, jsc_set_base_dir, jsc_eval, jsc_eval_ok, jsc_call_seek, jsc_last_error, jsc_destroy } from "jsc"
-import { Document, DomNode, get_attr, node_direct_text } from "@/dom/html"
+import {
+    Document, DomNode, get_attr, node_direct_text,
+    doc_add_js_node, doc_add_js_text_node, doc_clear_children, doc_set_attr, doc_remove_attr
+} from "@/dom/html"
 import { prelude_js_source } from "@/js/prelude"
 
 fn js_escape(s: string) -> string {
@@ -18,14 +22,163 @@ fn js_escape(s: string) -> string {
     return r
 }
 
+fn unesc_diff(s: string) -> string {
+    if !contains(s, "\\") { return s }
+    let mut r = replace(s, "\\n", "\n")
+    r = replace(r, "\\p", "|")
+    r = replace(r, "\\\\", "\\")
+    return r
+}
+
 fn resolve_path(base_dir: string, rel: string) -> string {
     if starts_with(rel, "/") || is_empty(base_dir) { return rel }
     let clean = if starts_with(rel, "./") { slice(rel, 2) } else { rel }
     return base_dir + "/" + clean
 }
 
-/// Initialize a JSC VM for `doc`, populate mirrored DOM nodes, inject variables, and execute page scripts.
-export fn js_boot(doc: Document, vars_json: string) -> JsVm needs { Fs, Stdio } {
+fn record_js_error(js_errors: List<string>, tag: string, msg: string, quiet_js: bool) needs { Stdio } {
+    let full = "[" + tag + "] " + msg
+    let n = js_errors.len()
+    let mut i: i64 = 0
+    while i < n {
+        if eq(js_errors.get(i), full) { return }
+        i = i + 1
+    }
+    js_errors.push(full)
+    if !quiet_js {
+        println("[js-err " + tag + "] " + msg)
+    }
+}
+
+fn maybe_load_img(doc: Document, nid: i64) needs { Fs, Stdio } {
+    if nid < 0 || nid >= doc.nodes.len() { return }
+    let mut nd = doc.nodes.get(nid)
+    if eq(nd.tag, "img") && !is_empty(nd.src) && !starts_with(nd.src, "http://") && !starts_with(nd.src, "https://") && !starts_with(nd.src, "data:") {
+        let ipath = resolve_path(doc.base_dir, nd.src)
+        let ih = load_image(ipath)
+        if ih > 0 {
+            nd.img_handle = ih
+            doc.nodes.set(nid, nd)
+        }
+    }
+}
+
+/// Apply compact diff lines emitted by `__arca_flush()` / `__arca_seek(t)` directly onto `doc.nodes`.
+/// Returns true if DOM structure or element class/id changed (caller should refresh `base_styles`).
+export fn js_apply_diff(doc: Document, diff: string, js_errors: List<string>, quiet_js: bool) -> bool needs { Fs, Stdio } {
+    if is_empty(diff) { return false }
+    let mut need_restyle = false
+    let total_len = len(diff)
+    let mut pos: i64 = 0
+    while pos < total_len {
+        let rest_all = slice(diff, pos)
+        let nl = find(rest_all, "\n")
+        let line = if nl >= 0 { sub(rest_all, 0, nl) } else { rest_all }
+        pos = if nl >= 0 { pos + nl + 1 } else { total_len }
+        if len(line) >= 3 {
+            let p1 = find(line, "|")
+            if p1 == 1 {
+                let kind = sub(line, 0, 1)
+                let rest = slice(line, 2)
+                if eq(kind, "K") {
+                    let pid = to_i64(parse_f64(rest))
+                    doc_clear_children(doc, pid)
+                } else {
+                    let p2 = find(rest, "|")
+                    if p2 > 0 {
+                        let nid = to_i64(parse_f64(sub(rest, 0, p2)))
+                        let payload = slice(rest, p2 + 1)
+                        if eq(kind, "E") {
+                            record_js_error(js_errors, "seek", unesc_diff(payload), quiet_js)
+                        } else if eq(kind, "X") {
+                            let q1 = find(payload, "|")
+                            if q1 > 0 {
+                                let parent_id = to_i64(parse_f64(sub(payload, 0, q1)))
+                                let txt_s = unesc_diff(slice(payload, q1 + 1))
+                                doc_add_js_text_node(doc, nid, parent_id, txt_s)
+                                if parent_id >= 0 && parent_id < doc.nodes.len() {
+                                    let mut pnd = doc.nodes.get(parent_id)
+                                    pnd.has_text_js = false
+                                    doc.nodes.set(parent_id, pnd)
+                                }
+                                need_restyle = true
+                            }
+                        } else if eq(kind, "N") {
+                            // N|nid|parentNid|tag|id|cls|style|attrs|text
+                            let q1 = find(payload, "|")
+                            if q1 >= 0 {
+                                let parent_id = to_i64(parse_f64(sub(payload, 0, q1)))
+                                let r1 = slice(payload, q1 + 1)
+                                let q2 = find(r1, "|")
+                                if q2 >= 0 {
+                                    let tag = unesc_diff(sub(r1, 0, q2))
+                                    let r2 = slice(r1, q2 + 1)
+                                    let q3 = find(r2, "|")
+                                    if q3 >= 0 {
+                                        let dom_id = unesc_diff(sub(r2, 0, q3))
+                                        let r3 = slice(r2, q3 + 1)
+                                        let q4 = find(r3, "|")
+                                        if q4 >= 0 {
+                                            let cls = unesc_diff(sub(r3, 0, q4))
+                                            let r4 = slice(r3, q4 + 1)
+                                            let q5 = find(r4, "|")
+                                            if q5 >= 0 {
+                                                let style_s = unesc_diff(sub(r4, 0, q5))
+                                                let r5 = slice(r4, q5 + 1)
+                                                let q6 = find(r5, "|")
+                                                if q6 >= 0 {
+                                                    let attrs_s = unesc_diff(sub(r5, 0, q6))
+                                                    let txt_s = unesc_diff(slice(r5, q6 + 1))
+                                                    doc_add_js_node(doc, nid, parent_id, tag, dom_id, cls, style_s, attrs_s, txt_s)
+                                                    if parent_id >= 0 && parent_id < doc.nodes.len() {
+                                                        let mut pnd = doc.nodes.get(parent_id)
+                                                        pnd.has_text_js = false
+                                                        doc.nodes.set(parent_id, pnd)
+                                                    }
+                                                    maybe_load_img(doc, nid)
+                                                    need_restyle = true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if eq(kind, "A") {
+                            let q1 = find(payload, "|")
+                            if q1 > 0 {
+                                let ak = unesc_diff(sub(payload, 0, q1))
+                                let av = unesc_diff(slice(payload, q1 + 1))
+                                if doc_set_attr(doc, nid, ak, av) { need_restyle = true }
+                                if eq(lower(ak), "src") { maybe_load_img(doc, nid) }
+                            }
+                        } else if eq(kind, "R") {
+                            let ak = unesc_diff(payload)
+                            if doc_remove_attr(doc, nid, ak) { need_restyle = true }
+                        } else if nid >= 0 && nid < doc.nodes.len() {
+                            let mut nd = doc.nodes.get(nid)
+                            if eq(kind, "S") {
+                                nd.style_js = unesc_diff(payload)
+                                doc.nodes.set(nid, nd)
+                            } else if eq(kind, "T") {
+                                nd.text_js = unesc_diff(payload)
+                                nd.has_text_js = true
+                                doc.nodes.set(nid, nd)
+                            } else if eq(kind, "C") {
+                                nd.canvas_cmds = payload
+                                doc.nodes.set(nid, nd)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return need_restyle
+}
+
+/// Initialize a JS VM for `doc`, populate mirrored DOM nodes, inject variables, execute page scripts,
+/// and flush any boot-time DOM/SVG mutations back onto `doc.nodes`.
+export fn js_boot(doc: Document, vars_json: string, js_errors: List<string>, quiet_js: bool) -> JsVm needs { Fs, Stdio } {
     let vm = jsc_create()
     jsc_set_base_dir(vm, doc.base_dir)
     jsc_eval_ok(vm, prelude_js_source(), "prelude.js")
@@ -35,9 +188,9 @@ export fn js_boot(doc: Document, vars_json: string) -> JsVm needs { Fs, Stdio } 
         jsc_eval_ok(vm, "globalThis.__variables = " + vars_json + "; globalThis.HF_VARIABLES = globalThis.__variables;", "vars.js")
     }
 
-    // Mirror all element nodes into JSC DOM in one batched init script
+    // Mirror all element nodes into JS DOM in batched init scripts (including raw attributes for `dataset` & `getAttribute`)
     let n = doc.nodes.len()
-    let mut init_js = ""
+    let mut init_js = "__arca_set_next_nid(" + to_string(n) + ");\n"
     let mut i: i64 = 1
     while i < n {
         let nd = doc.nodes.get(i)
@@ -50,7 +203,8 @@ export fn js_boot(doc: Document, vars_json: string) -> JsVm needs { Fs, Stdio } 
             let line = "__arca_add_node(" + to_string(nd.id) + "," + to_string(nd.parent)
                 + ",\"" + js_escape(nd.tag) + "\",\"" + js_escape(nd.dom_id)
                 + "\",\"" + js_escape(nd.classes) + "\",\"" + js_escape(txt)
-                + "\",\"" + js_escape(nd.style_inline) + "\"," + to_string(nw) + "," + to_string(nh) + ");\n"
+                + "\",\"" + js_escape(nd.style_inline) + "\",\"" + js_escape(nd.attrs)
+                + "\"," + to_string(nw) + "," + to_string(nh) + ");\n"
             init_js = init_js + line
             if len(init_js) > 32000 {
                 jsc_eval_ok(vm, init_js, "dom_init.js")
@@ -74,62 +228,31 @@ export fn js_boot(doc: Document, vars_json: string) -> JsVm needs { Fs, Stdio } 
                 let code = read_text(p)
                 if !is_empty(code) {
                     if !jsc_eval_ok(vm, code, sc.src) {
-                        println("[js-err " + sc.src + "] " + jsc_last_error(vm))
+                        record_js_error(js_errors, sc.src, jsc_last_error(vm), quiet_js)
                     }
                 }
             }
         } else if !is_empty(trim(sc.inline_code)) {
             if !jsc_eval_ok(vm, sc.inline_code, "inline_" + to_string(si) + ".js") {
-                println("[js-err inline] " + jsc_last_error(vm))
+                record_js_error(js_errors, "inline", jsc_last_error(vm), quiet_js)
             }
         }
         si = si + 1
     }
 
+    // Flush boot-time DOM/SVG creations & mutations into `doc.nodes`
+    let boot_diff = jsc_eval(vm, "__arca_flush()", "boot_flush.js")
+    let _chg = js_apply_diff(doc, boot_diff, js_errors, quiet_js)
+
     return vm
 }
 
 /// Seek JS timelines / GSAP / Canvas 2D to `time_sec` and apply all dirty mutations directly onto `doc.nodes`.
-export fn js_seek_and_apply(vm: JsVm, doc: Document, time_sec: f64) needs { Fs, Stdio } {
-    if vm.handle <= 0 { return }
+/// Returns true if DOM structure or class/id changed.
+export fn js_seek_and_apply(vm: JsVm, doc: Document, time_sec: f64, js_errors: List<string>, quiet_js: bool) -> bool needs { Fs, Stdio } {
+    if vm.handle <= 0 { return false }
     let diff = jsc_call_seek(vm, time_sec)
-    if is_empty(diff) { return }
-
-    // Single-pass forward scan (avoids quadratic split() re-scanning & full replace() copy on canvas payloads)
-    let total_len = len(diff)
-    let mut pos: i64 = 0
-    while pos < total_len {
-        let rest_all = slice(diff, pos)
-        let nl = find(rest_all, "\n")
-        let line = if nl >= 0 { sub(rest_all, 0, nl) } else { rest_all }
-        pos = if nl >= 0 { pos + nl + 1 } else { total_len }
-        if len(line) >= 4 {
-            let p1 = find(line, "|")
-            if p1 == 1 {
-                let kind = sub(line, 0, 1)
-                let rest = slice(line, 2)
-                let p2 = find(rest, "|")
-                if p2 > 0 {
-                    let nid = to_i64(parse_f64(sub(rest, 0, p2)))
-                    let payload = slice(rest, p2 + 1)
-                    if nid >= 0 && nid < doc.nodes.len() {
-                        let mut nd = doc.nodes.get(nid)
-                        if eq(kind, "S") {
-                            nd.style_js = payload
-                            doc.nodes.set(nid, nd)
-                        } else if eq(kind, "T") {
-                            nd.text_js = payload
-                            nd.has_text_js = true
-                            doc.nodes.set(nid, nd)
-                        } else if eq(kind, "C") {
-                            nd.canvas_cmds = payload
-                            doc.nodes.set(nid, nd)
-                        }
-                    }
-                }
-            }
-        }
-    }
+    return js_apply_diff(doc, diff, js_errors, quiet_js)
 }
 
 export fn js_close(vm: JsVm) needs { Stdio } {

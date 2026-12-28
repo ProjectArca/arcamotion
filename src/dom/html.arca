@@ -51,8 +51,7 @@ export struct Document {
 
 export fn decode_entities(s: string) -> string {
     if !contains(s, "&") { return s }
-    let mut r = replace(s, "&amp;", "&")
-    r = replace(r, "&lt;", "<")
+    let mut r = replace(s, "&lt;", "<")
     r = replace(r, "&gt;", ">")
     r = replace(r, "&quot;", "\"")
     r = replace(r, "&apos;", "'")
@@ -60,8 +59,13 @@ export fn decode_entities(s: string) -> string {
     r = replace(r, "&nbsp;", " ")
     r = replace(r, "&mdash;", "—")
     r = replace(r, "&ndash;", "–")
-    r = replace(r, "&rarr;", "->")
+    r = replace(r, "&hellip;", "…")
+    r = replace(r, "&times;", "×")
+    r = replace(r, "&rarr;", "→")
+    r = replace(r, "&larr;", "←")
     r = replace(r, "&middot;", "·")
+    r = replace(r, "&copy;", "©")
+    r = replace(r, "&amp;", "&")
     return r
 }
 
@@ -169,17 +173,35 @@ fn append_child(nodes: List<DomNode>, parent_id: i64, child_id: i64) {
     }
 }
 
-/// Collapse repeated ASCII whitespace in text nodes.
+/// Collapse repeated ASCII whitespace in text nodes while preserving a single space
+/// between inline elements (e.g. `<span>a</span> <span>b</span>`).
 fn collapse_ws(s: string) -> string {
+    if is_empty(s) { return "" }
     let t = trim(s)
-    if is_empty(t) { return "" }
+    if is_empty(t) {
+        if contains(s, "\n") || contains(s, "\r") { return "" }
+        return " "
+    }
+    let lead = is_ws(sub(s, 0, 1))
+    let trail = is_ws(sub(s, len(s) - 1, len(s)))
     let mut r = replace(t, "\r", " ")
     r = replace(r, "\n", " ")
     r = replace(r, "\t", " ")
     while contains(r, "  ") {
         r = replace(r, "  ", " ")
     }
+    if lead { r = " " + r }
+    if trail { r = r + " " }
     return r
+}
+
+fn in_pre_stack(nodes: List<DomNode>, stack: List<i64>) -> bool {
+    let mut k = stack.len() - 1
+    while k > 0 {
+        if eq(nodes.get(stack.get(k)).tag, "pre") { return true }
+        k = k - 1
+    }
+    return false
 }
 
 export fn parse_html(html: string, base_dir: string) -> Document {
@@ -206,7 +228,8 @@ export fn parse_html(html: string, base_dir: string) -> Document {
     while i < n {
         let lt = find_from(html, "<", i)
         if lt < 0 {
-            let tail = collapse_ws(decode_entities(slice(html, i)))
+            let raw_tail = decode_entities(slice(html, i))
+            let tail = if in_pre_stack(nodes, stack) { replace(raw_tail, "\r", "") } else { collapse_ws(raw_tail) }
             if !is_empty(tail) {
                 let cur_p = stack.get(stack.len() - 1)
                 let nid = nodes.len()
@@ -218,7 +241,8 @@ export fn parse_html(html: string, base_dir: string) -> Document {
             break
         }
         if lt > i {
-            let txt = collapse_ws(decode_entities(sub(html, i, lt)))
+            let raw_txt = decode_entities(sub(html, i, lt))
+            let txt = if in_pre_stack(nodes, stack) { replace(raw_txt, "\r", "") } else { collapse_ws(raw_txt) }
             if !is_empty(txt) {
                 let cur_p = stack.get(stack.len() - 1)
                 let nid = nodes.len()
@@ -422,10 +446,196 @@ export fn node_direct_text(doc: Document, nid: i64) -> string {
     while c >= 0 {
         let ch = doc.nodes.get(c)
         if ch.is_text {
-            if !is_empty(out) { out = out + " " }
             out = out + ch.text
         }
         c = ch.next_sibling
     }
+    return trim(out)
+}
+
+fn escape_attr_val(v: string) -> string {
+    return replace(v, "\"", "&quot;")
+}
+
+/// Replace an existing attribute value in `attrs_raw` (O(1) bounded size) or append if missing.
+export fn upsert_attr(attrs_raw: string, attr_name: string, val: string) -> string {
+    let target = lower(attr_name)
+    let n = len(attrs_raw)
+    let mut out = ""
+    let mut found = false
+    let mut i: i64 = 0
+    while i < n {
+        while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
+        if i >= n { break }
+        let tok_start = i
+        while i < n {
+            let ch = sub(attrs_raw, i, i + 1)
+            if eq(ch, "=") || eq(ch, "/") || eq(ch, ">") || is_ws(ch) { break }
+            i = i + 1
+        }
+        let key = lower(sub(attrs_raw, tok_start, i))
+        while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
+        if i < n && eq(sub(attrs_raw, i, i + 1), "=") {
+            i = i + 1
+            while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
+            if i < n {
+                let q = sub(attrs_raw, i, i + 1)
+                if eq(q, "\"") || eq(q, "'") {
+                    i = i + 1
+                    let vend = find_from(attrs_raw, q, i)
+                    if vend >= 0 { i = vend + 1 } else { i = n }
+                } else {
+                    while i < n && !is_ws(sub(attrs_raw, i, i + 1)) && !eq(sub(attrs_raw, i, i + 1), ">") {
+                        i = i + 1
+                    }
+                }
+            }
+        }
+        if eq(key, target) {
+            if !found {
+                if !is_empty(out) { out = out + " " }
+                out = out + attr_name + "=\"" + escape_attr_val(val) + "\""
+                found = true
+            }
+        } else {
+            let chunk = trim(sub(attrs_raw, tok_start, i))
+            if !is_empty(chunk) {
+                if !is_empty(out) { out = out + " " }
+                out = out + chunk
+            }
+        }
+    }
+    if !found {
+        if !is_empty(out) { out = out + " " }
+        out = out + attr_name + "=\"" + escape_attr_val(val) + "\""
+    }
     return out
+}
+
+/// Remove an attribute from `attrs_raw`.
+export fn remove_attr(attrs_raw: string, attr_name: string) -> string {
+    let target = lower(attr_name)
+    let n = len(attrs_raw)
+    let mut out = ""
+    let mut i: i64 = 0
+    while i < n {
+        while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
+        if i >= n { break }
+        let tok_start = i
+        while i < n {
+            let ch = sub(attrs_raw, i, i + 1)
+            if eq(ch, "=") || eq(ch, "/") || eq(ch, ">") || is_ws(ch) { break }
+            i = i + 1
+        }
+        let key = lower(sub(attrs_raw, tok_start, i))
+        while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
+        if i < n && eq(sub(attrs_raw, i, i + 1), "=") {
+            i = i + 1
+            while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
+            if i < n {
+                let q = sub(attrs_raw, i, i + 1)
+                if eq(q, "\"") || eq(q, "'") {
+                    i = i + 1
+                    let vend = find_from(attrs_raw, q, i)
+                    if vend >= 0 { i = vend + 1 } else { i = n }
+                } else {
+                    while i < n && !is_ws(sub(attrs_raw, i, i + 1)) && !eq(sub(attrs_raw, i, i + 1), ">") {
+                        i = i + 1
+                    }
+                }
+            }
+        }
+        if !eq(key, target) {
+            let chunk = trim(sub(attrs_raw, tok_start, i))
+            if !is_empty(chunk) {
+                if !is_empty(out) { out = out + " " }
+                out = out + chunk
+            }
+        }
+    }
+    return out
+}
+
+/// Dynamically add a JS-created element node to `doc.nodes` and link it to `parent_id`.
+export fn doc_add_js_node(doc: Document, nid: i64, parent_id: i64, tag: string, dom_id: string, classes: string, style_inline: string, attrs_raw: string, text: string) {
+    while doc.nodes.len() < nid {
+        let pad_id = doc.nodes.len()
+        doc.nodes.push(make_node(pad_id, -1, false, "div"))
+    }
+    let ltag = lower(tag)
+    let mut nd = make_node(nid, parent_id, false, ltag)
+    nd.dom_id = dom_id
+    nd.classes = classes
+    nd.style_inline = style_inline
+    nd.attrs = attrs_raw
+    nd.src = get_attr(attrs_raw, "src")
+    if !is_empty(text) {
+        nd.text_js = text
+        nd.has_text_js = true
+    }
+    if nid == doc.nodes.len() {
+        doc.nodes.push(nd)
+    } else {
+        doc.nodes.set(nid, nd)
+    }
+    if parent_id >= 0 && parent_id < doc.nodes.len() {
+        append_child(doc.nodes, parent_id, nid)
+    }
+}
+
+/// Dynamically add a JS-created `#text` node under `parent_id` (preserves inline order for mixed text + elements).
+export fn doc_add_js_text_node(doc: Document, nid: i64, parent_id: i64, text: string) {
+    if parent_id < 0 || parent_id >= doc.nodes.len() { return }
+    while doc.nodes.len() < nid {
+        let pad_id = doc.nodes.len()
+        doc.nodes.push(make_node(pad_id, -1, false, "div"))
+    }
+    let mut tn = make_node(nid, parent_id, true, "#text")
+    tn.text = text
+    if nid == doc.nodes.len() {
+        doc.nodes.push(tn)
+    } else {
+        doc.nodes.set(nid, tn)
+    }
+    append_child(doc.nodes, parent_id, nid)
+}
+
+/// Clear all children of `parent_id` (used by JS `innerHTML = ...` / `replaceChildren()`).
+export fn doc_clear_children(doc: Document, parent_id: i64) {
+    if parent_id < 0 || parent_id >= doc.nodes.len() { return }
+    let mut p = doc.nodes.get(parent_id)
+    p.first_child = -1
+    p.last_child = -1
+    p.text = ""
+    p.text_js = ""
+    p.has_text_js = false
+    doc.nodes.set(parent_id, p)
+}
+
+/// Set or update an attribute on a DOM node from JS. Returns true if class/id changed (style re-cascade needed).
+export fn doc_set_attr(doc: Document, nid: i64, key: string, val: string) -> bool {
+    if nid < 0 || nid >= doc.nodes.len() { return false }
+    let mut nd = doc.nodes.get(nid)
+    let lk = lower(key)
+    let mut restyle = false
+    if eq(lk, "id") { nd.dom_id = val; restyle = true }
+    else if eq(lk, "class") { nd.classes = val; restyle = true }
+    else if eq(lk, "src") { nd.src = val }
+    nd.attrs = upsert_attr(nd.attrs, key, val)
+    doc.nodes.set(nid, nd)
+    return restyle
+}
+
+/// Remove an attribute from a DOM node from JS.
+export fn doc_remove_attr(doc: Document, nid: i64, key: string) -> bool {
+    if nid < 0 || nid >= doc.nodes.len() { return false }
+    let mut nd = doc.nodes.get(nid)
+    let lk = lower(key)
+    let mut restyle = false
+    if eq(lk, "id") { nd.dom_id = ""; restyle = true }
+    else if eq(lk, "class") { nd.classes = ""; restyle = true }
+    else if eq(lk, "src") { nd.src = "" }
+    nd.attrs = remove_attr(nd.attrs, key)
+    doc.nodes.set(nid, nd)
+    return restyle
 }

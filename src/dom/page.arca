@@ -9,7 +9,7 @@ import { read_text, font_register, load_image, destroy, file_size, file_mtime_ms
 import { JsVm } from "jsc"
 import { Document, DomNode, parse_html, get_attr } from "@/dom/html"
 import { Stylesheet, FontFaceRule, parse_css } from "@/dom/css"
-import { ComputedStyle, compute_base_styles, compute_frame_styles } from "@/dom/style"
+import { ComputedStyle, compute_base_styles, compute_frame_styles, sync_base_styles } from "@/dom/style"
 import { LayoutBox, compute_layout } from "@/dom/layout"
 import { paint_document } from "@/dom/paint"
 import { Scene } from "@/gfx/scene"
@@ -21,6 +21,8 @@ export struct Page {
     base_styles: List<ComputedStyle>,
     vm: JsVm,
     has_scripts: bool,
+    js_errors: List<string>,
+    quiet_js: bool,
     source_hash: i64,
     width: i64,
     height: i64,
@@ -74,8 +76,8 @@ fn resolve_asset(base_dir: string, rel: string) -> string {
     return base_dir + "/" + clean
 }
 
-/// Open an HTML page (or folder containing `index.html`), register `@font-face`, preload `<img>`, and boot JSC if scripts exist.
-export fn page_open(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string) -> Page needs { Fs, Stdio } {
+/// Open an HTML page (or folder containing `index.html`), register `@font-face`, preload `<img>`, and boot JS if scripts exist.
+export fn page_open_ex(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string, quiet_js: bool) -> Page needs { Fs, Stdio } {
     let html_path = resolve_html_path(input_path)
     let base_dir = dirname_of(html_path)
     let html = read_text(html_path)
@@ -158,7 +160,11 @@ export fn page_open(input_path: string, width_override: i64, height_override: i6
 
     // Boot JS engine only if the page actually has scripts (fast zero-JS path for pure HTML/CSS!)
     let has_scripts = doc.scripts.len() > 0
-    let vm = if has_scripts { js_boot(doc, vars_json) } else { JsVm { handle: 0 } }
+    let js_errors = List<string>.new()
+    let vm = if has_scripts { js_boot(doc, vars_json, js_errors, quiet_js) } else { JsVm { handle: 0 } }
+    if has_scripts {
+        sync_base_styles(doc, sheet, base_styles, to_f64(w), to_f64(h))
+    }
 
     return Page {
         doc: doc,
@@ -166,6 +172,8 @@ export fn page_open(input_path: string, width_override: i64, height_override: i6
         base_styles: base_styles,
         vm: vm,
         has_scripts: has_scripts,
+        js_errors: js_errors,
+        quiet_js: quiet_js,
         source_hash: src_hash,
         width: w,
         height: h,
@@ -174,11 +182,23 @@ export fn page_open(input_path: string, width_override: i64, height_override: i6
     }
 }
 
+export fn page_open(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string) -> Page needs { Fs, Stdio } {
+    return page_open_ex(input_path, width_override, height_override, fps_override, vars_json, false)
+}
+
+/// Seek JS to `time_sec` and sync dynamic DOM/base_styles without building a full paint Scene.
+export fn page_seek_js(p: Page, time_sec: f64) needs { Fs, Stdio } {
+    if p.has_scripts {
+        let restyle = js_seek_and_apply(p.vm, p.doc, time_sec, p.js_errors, p.quiet_js)
+        if restyle || p.doc.nodes.len() > p.base_styles.len() {
+            sync_base_styles(p.doc, p.sheet, p.base_styles, to_f64(p.width), to_f64(p.height))
+        }
+    }
+}
+
 /// Seek the page to `time_sec` and build its complete `Scene` display list.
 export fn page_scene_at(p: Page, time_sec: f64) -> Scene needs { Fs, Stdio } {
-    if p.has_scripts {
-        js_seek_and_apply(p.vm, p.doc, time_sec)
-    }
+    page_seek_js(p, time_sec)
     let vw = to_f64(p.width)
     let vh = to_f64(p.height)
     let styles = compute_frame_styles(p.doc, p.sheet, p.base_styles, time_sec, vw, vh)

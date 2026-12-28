@@ -41,6 +41,7 @@ export struct ComputedStyle {
     font_size: f64,
     font_weight: i64,
     line_height: f64,
+    has_own_font: bool,
     letter_spacing: f64,
     text_align: i64,       // 0=left, 1=center, 2=right
     text_transform: i64,   // 0=none, 1=upper, 2=lower
@@ -54,8 +55,14 @@ export struct ComputedStyle {
     visibility_hidden: bool,
     mix_blend: i64,
     tx: f64, ty: f64,
+    tx_pct: f64, ty_pct: f64,
     sx: f64, sy: f64,
     rot_rad: f64,
+    orig_x: f64, orig_y: f64,
+    orig_x_pct: bool, orig_y_pct: bool,
+    has_clip_inset: bool,
+    clip_t: f64, clip_r: f64, clip_b: f64, clip_l: f64,
+    clip_t_pct: bool, clip_r_pct: bool, clip_b_pct: bool, clip_l_pct: bool,
     shadow_ox: f64, shadow_oy: f64, shadow_blur: f64, shadow_spread: f64, shadow_rgba: i64,
     filter_blur: f64,
     backdrop_blur: f64,
@@ -107,10 +114,11 @@ export fn default_style(tag: string) -> ComputedStyle {
         font_size: fsz,
         font_weight: fw,
         line_height: 1.25,
+        has_own_font: eq(tag, "h1") || eq(tag, "h2") || eq(tag, "h3"),
         letter_spacing: 0.0,
         text_align: 0,
         text_transform: 0,
-        white_space: "normal",
+        white_space: if eq(tag, "pre") { "pre" } else { "normal" },
         border_w: 0.0,
         border_rgba: 0,
         border_radius: 0.0,
@@ -120,8 +128,14 @@ export fn default_style(tag: string) -> ComputedStyle {
         visibility_hidden: false,
         mix_blend: 0,
         tx: 0.0, ty: 0.0,
+        tx_pct: 0.0, ty_pct: 0.0,
         sx: 1.0, sy: 1.0,
         rot_rad: 0.0,
+        orig_x: 0.5, orig_y: 0.5,
+        orig_x_pct: true, orig_y_pct: true,
+        has_clip_inset: false,
+        clip_t: 0.0, clip_r: 0.0, clip_b: 0.0, clip_l: 0.0,
+        clip_t_pct: false, clip_r_pct: false, clip_b_pct: false, clip_l_pct: false,
         shadow_ox: 0.0, shadow_oy: 0.0, shadow_blur: 0.0, shadow_spread: 0.0, shadow_rgba: 0,
         filter_blur: 0.0,
         backdrop_blur: 0.0,
@@ -228,9 +242,10 @@ fn match_selector(doc: Document, nid: i64, selector: string) -> bool {
 
 fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> ComputedStyle {
     let mut out = st
+    out.tx = 0.0; out.ty = 0.0; out.tx_pct = 0.0; out.ty_pct = 0.0
+    out.sx = 1.0; out.sy = 1.0; out.rot_rad = 0.0
     let s = lower(trim(raw))
     if is_empty(s) || eq(s, "none") {
-        out.tx = 0.0; out.ty = 0.0; out.sx = 1.0; out.sy = 1.0; out.rot_rad = 0.0
         return out
     }
     let n = len(s)
@@ -244,13 +259,31 @@ fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> Com
         let fargs = trim(sub(s, lp + 1, rp))
         i = rp + 1
         if eq(fname, "translatex") {
-            out.tx = out.tx + parse_length(fargs, vw, vw, vh, out.font_size)
+            if ends_with(fargs, "%") {
+                out.tx_pct = out.tx_pct + parse_f64(sub(fargs, 0, len(fargs) - 1)) / 100.0
+            } else {
+                out.tx = out.tx + parse_length(fargs, vw, vw, vh, out.font_size)
+            }
         } else if eq(fname, "translatey") {
-            out.ty = out.ty + parse_length(fargs, vh, vw, vh, out.font_size)
+            if ends_with(fargs, "%") {
+                out.ty_pct = out.ty_pct + parse_f64(sub(fargs, 0, len(fargs) - 1)) / 100.0
+            } else {
+                out.ty = out.ty + parse_length(fargs, vh, vw, vh, out.font_size)
+            }
         } else if eq(fname, "translate") || eq(fname, "translate3d") {
-            out.tx = out.tx + parse_length(split(fargs, ",", 0), vw, vw, vh, out.font_size)
+            let ax = trim(split(fargs, ",", 0))
+            if ends_with(ax, "%") {
+                out.tx_pct = out.tx_pct + parse_f64(sub(ax, 0, len(ax) - 1)) / 100.0
+            } else {
+                out.tx = out.tx + parse_length(ax, vw, vw, vh, out.font_size)
+            }
             if split_count(fargs, ",") >= 2 {
-                out.ty = out.ty + parse_length(split(fargs, ",", 1), vh, vw, vh, out.font_size)
+                let ay = trim(split(fargs, ",", 1))
+                if ends_with(ay, "%") {
+                    out.ty_pct = out.ty_pct + parse_f64(sub(ay, 0, len(ay) - 1)) / 100.0
+                } else {
+                    out.ty = out.ty + parse_length(ay, vh, vw, vh, out.font_size)
+                }
             }
         } else if eq(fname, "scale") {
             let sx = parse_f64(trim(split(fargs, ",", 0)))
@@ -351,6 +384,101 @@ fn parse_box_4(val: string, base: f64, vw: f64, vh: f64, fsz: f64, idx: i64) -> 
     return parse_length(split(s, " ", pick), base, vw, vh, fsz)
 }
 
+fn parse_font_shorthand(st: ComputedStyle, val: string, vw: f64, vh: f64) -> ComputedStyle {
+    let mut out = st
+    let mut s = trim(val)
+    while contains(s, "  ") { s = replace(s, "  ", " ") }
+    let cnt = split_count(s, " ")
+    let mut i: i64 = 0
+    while i < cnt {
+        let tok = split(s, " ", i)
+        let tl = lower(tok)
+        if eq(tl, "italic") || eq(tl, "oblique") || eq(tl, "small-caps") {
+            i = i + 1
+            continue
+        }
+        if eq(tl, "bold") { out.font_weight = 700; i = i + 1; continue }
+        if eq(tl, "normal") { out.font_weight = 400; i = i + 1; continue }
+        if eq(tl, "100") || eq(tl, "200") || eq(tl, "300") || eq(tl, "400") || eq(tl, "500") || eq(tl, "600") || eq(tl, "700") || eq(tl, "800") || eq(tl, "900") {
+            out.font_weight = to_i64(parse_f64(tl))
+            i = i + 1
+            continue
+        }
+        // Size (optionally size/line-height)
+        let sl = find(tok, "/")
+        if sl > 0 {
+            let sz_s = sub(tok, 0, sl)
+            let lh_s = slice(tok, sl + 1)
+            out.font_size = parse_length(sz_s, 16.0, vw, vh, 16.0)
+            let lh_v = parse_f64(lh_s)
+            if ends_with(lower(lh_s), "px") && out.font_size > 0.0 { out.line_height = lh_v / out.font_size }
+            else if lh_v > 0.0 { out.line_height = lh_v }
+        } else {
+            out.font_size = parse_length(tok, 16.0, vw, vh, 16.0)
+        }
+        // Remaining tokens form font-family
+        let mut fam = ""
+        let mut j = i + 1
+        while j < cnt {
+            if !is_empty(fam) { fam = fam + " " }
+            fam = fam + split(s, " ", j)
+            j = j + 1
+        }
+        if !is_empty(fam) {
+            out.font_family = replace(replace(fam, "'", ""), "\"", "")
+        }
+        break
+    }
+    return out
+}
+
+fn parse_origin_coord(tok: string, is_x: bool, vw: f64, vh: f64, fsz: f64) -> f64 {
+    let tl = lower(trim(tok))
+    if eq(tl, "left") || eq(tl, "top") { return 0.0 }
+    if eq(tl, "center") { return 0.5 }
+    if eq(tl, "right") || eq(tl, "bottom") { return 1.0 }
+    if ends_with(tl, "%") { return parse_f64(sub(tl, 0, len(tl) - 1)) / 100.0 }
+    return parse_length(tl, if is_x { vw } else { vh }, vw, vh, fsz)
+}
+
+fn origin_is_pct(tok: string) -> bool {
+    let tl = lower(trim(tok))
+    return eq(tl, "left") || eq(tl, "top") || eq(tl, "center") || eq(tl, "right") || eq(tl, "bottom") || ends_with(tl, "%")
+}
+
+fn parse_clip_inset(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> ComputedStyle {
+    let mut out = st
+    let s = lower(trim(raw))
+    if eq(s, "none") || is_empty(s) {
+        out.has_clip_inset = false
+        return out
+    }
+    if !starts_with(s, "inset(") { return out }
+    let rp = find(s, ")")
+    if rp <= 6 { return out }
+    let mut inner = trim(sub(s, 6, rp))
+    // Strip optional `round ...` suffix
+    let rnd = find(inner, " round")
+    if rnd >= 0 { inner = trim(sub(inner, 0, rnd)) }
+    while contains(inner, "  ") { inner = replace(inner, "  ", " ") }
+    let c = split_count(inner, " ")
+    if c <= 0 { return out }
+    let t0 = split(inner, " ", 0)
+    let t1 = if c >= 2 { split(inner, " ", 1) } else { t0 }
+    let t2 = if c >= 3 { split(inner, " ", 2) } else { t0 }
+    let t3 = if c >= 4 { split(inner, " ", 3) } else { t1 }
+    out.has_clip_inset = true
+    out.clip_t_pct = ends_with(t0, "%")
+    out.clip_r_pct = ends_with(t1, "%")
+    out.clip_b_pct = ends_with(t2, "%")
+    out.clip_l_pct = ends_with(t3, "%")
+    out.clip_t = if out.clip_t_pct { parse_f64(sub(t0, 0, len(t0) - 1)) / 100.0 } else { parse_length(t0, vh, vw, vh, out.font_size) }
+    out.clip_r = if out.clip_r_pct { parse_f64(sub(t1, 0, len(t1) - 1)) / 100.0 } else { parse_length(t1, vw, vw, vh, out.font_size) }
+    out.clip_b = if out.clip_b_pct { parse_f64(sub(t2, 0, len(t2) - 1)) / 100.0 } else { parse_length(t2, vh, vw, vh, out.font_size) }
+    out.clip_l = if out.clip_l_pct { parse_f64(sub(t3, 0, len(t3) - 1)) / 100.0 } else { parse_length(t3, vw, vw, vh, out.font_size) }
+    return out
+}
+
 export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars: Dict<string>, vw: f64, vh: f64) -> ComputedStyle {
     let mut out = st
     let prop = lower(trim(prop_raw))
@@ -441,16 +569,21 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
         let c = parse_color(val)
         if c >= 0 { out.color_rgba = c }
     }
+    else if eq(prop, "font") {
+        out = parse_font_shorthand(out, val, vw, vh)
+        out.has_own_font = true
+    }
     else if eq(prop, "font-family") {
         out.font_family = replace(replace(val, "'", ""), "\"", "")
     }
     else if eq(prop, "font-size") {
         out.font_size = parse_length(val, 16.0, vw, vh, 16.0)
+        out.has_own_font = true
     }
     else if eq(prop, "font-weight") {
         if eq(vl, "bold") { out.font_weight = 700 }
         else if eq(vl, "normal") { out.font_weight = 400 }
-        else { out.font_weight = to_i64(parse_f64(val)) }
+        else if !eq(vl, "inherit") { out.font_weight = to_i64(parse_f64(val)) }
     }
     else if eq(prop, "line-height") {
         let lh = parse_f64(val)
@@ -527,6 +660,24 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
     }
     else if eq(prop, "transform") {
         out = parse_transform_into(out, val, vw, vh)
+    }
+    else if eq(prop, "transform-origin") {
+        let mut s = trim(val)
+        while contains(s, "  ") { s = replace(s, "  ", " ") }
+        let c = split_count(s, " ")
+        if c >= 1 {
+            let tx = split(s, " ", 0)
+            out.orig_x_pct = origin_is_pct(tx)
+            out.orig_x = parse_origin_coord(tx, true, vw, vh, out.font_size)
+        }
+        if c >= 2 {
+            let ty = split(s, " ", 1)
+            out.orig_y_pct = origin_is_pct(ty)
+            out.orig_y = parse_origin_coord(ty, false, vw, vh, out.font_size)
+        }
+    }
+    else if eq(prop, "clip-path") {
+        out = parse_clip_inset(out, val, vw, vh)
     }
     else if eq(prop, "box-shadow") {
         out = parse_box_shadow_into(out, val)
@@ -725,7 +876,20 @@ export fn compute_frame_styles(doc: Document, sheet: Stylesheet, base_styles: Li
     let mut i: i64 = 0
     while i < n {
         let nd = doc.nodes.get(i)
-        let mut st = base_styles.get(i)
+        let mut st = if i < base_styles.len() { base_styles.get(i) } else { default_style(nd.tag) }
+        // Inherit CSS `visibility` and dynamically updated parent `font` properties (e.g. JS `style.cssText = 'font: ...'`)
+        if nd.parent >= 0 && nd.parent < styles.len() {
+            let pst = styles.get(nd.parent)
+            if pst.visibility_hidden {
+                st.visibility_hidden = true
+            }
+            if !st.has_own_font {
+                st.font_size = pst.font_size
+                st.font_family = pst.font_family
+                st.font_weight = pst.font_weight
+                st.line_height = pst.line_height
+            }
+        }
         if !nd.is_text && i > 0 {
             if !is_empty(st.anim_name) {
                 st = apply_keyframe_anim(st, sheet, time_sec, vw, vh)
@@ -746,6 +910,22 @@ export fn compute_frame_styles(doc: Document, sheet: Stylesheet, base_styles: Li
     return styles
 }
 
+/// Recompute cached `base_styles` after JS dynamically appends nodes or changes `class`/`id`.
+export fn sync_base_styles(doc: Document, sheet: Stylesheet, base_styles: List<ComputedStyle>, vw: f64, vh: f64) {
+    let fresh = compute_base_styles(doc, sheet, vw, vh)
+    let n = fresh.len()
+    let old_n = base_styles.len()
+    let mut i: i64 = 0
+    while i < n {
+        if i < old_n {
+            base_styles.set(i, fresh.get(i))
+        } else {
+            base_styles.push(fresh.get(i))
+        }
+        i = i + 1
+    }
+}
+
 /// Check whether a CSS property name is supported by ArcaMotion's layout & paint engine.
 export fn is_supported_css_prop(prop_raw: string) -> bool {
     let p = lower(trim(prop_raw))
@@ -758,10 +938,10 @@ export fn is_supported_css_prop(prop_raw: string) -> bool {
     if eq(p, "flex-direction") || eq(p, "justify-content") || eq(p, "align-items") || eq(p, "gap") || eq(p, "row-gap") || eq(p, "column-gap") || eq(p, "flex") || eq(p, "flex-grow") { return true }
     if eq(p, "grid-template-columns") { return true }
     if eq(p, "background") || eq(p, "background-color") || eq(p, "background-image") || eq(p, "color") { return true }
-    if eq(p, "font-family") || eq(p, "font-size") || eq(p, "font-weight") || eq(p, "line-height") || eq(p, "letter-spacing") || eq(p, "text-align") || eq(p, "text-transform") || eq(p, "white-space") { return true }
+    if eq(p, "font") || eq(p, "font-family") || eq(p, "font-size") || eq(p, "font-weight") || eq(p, "line-height") || eq(p, "letter-spacing") || eq(p, "text-align") || eq(p, "text-transform") || eq(p, "white-space") { return true }
     if eq(p, "border") || eq(p, "border-width") || eq(p, "border-color") || eq(p, "border-radius") { return true }
     if eq(p, "opacity") || eq(p, "z-index") || eq(p, "overflow") || eq(p, "overflow-x") || eq(p, "overflow-y") || eq(p, "visibility") { return true }
-    if eq(p, "mix-blend-mode") || eq(p, "transform") || eq(p, "box-shadow") || eq(p, "filter") || eq(p, "backdrop-filter") || eq(p, "-webkit-backdrop-filter") { return true }
+    if eq(p, "mix-blend-mode") || eq(p, "transform") || eq(p, "transform-origin") || eq(p, "clip-path") || eq(p, "box-shadow") || eq(p, "filter") || eq(p, "backdrop-filter") || eq(p, "-webkit-backdrop-filter") { return true }
     if eq(p, "animation") || eq(p, "animation-name") || eq(p, "animation-duration") || eq(p, "animation-delay") || eq(p, "animation-timing-function") { return true }
     return false
 }

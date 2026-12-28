@@ -27,10 +27,18 @@ fn svg_color(raw: string, fallback: i64) -> i64 {
     return if c >= 0 { c } else { fallback }
 }
 
+fn norm_svg_args(raw: string) -> string {
+    let mut s = trim(replace(raw, ",", " "))
+    while contains(s, "  ") { s = replace(s, "  ", " ") }
+    return s
+}
+
 fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, nid: i64, inh_fill: i64, inh_stroke: i64, inh_sw: f64) {
     let nd = doc.nodes.get(nid)
     let st = styles.get(nid)
-    if nd.is_text || eq(st.display, "none") { return }
+    if nd.is_text || eq(st.display, "none") || eq(nd.tag, "defs") || eq(nd.tag, "filter") { return }
+    let disp_attr = lower(trim(get_attr(nd.attrs, "display")))
+    if eq(disp_attr, "none") { return }
 
     let fill_attr = get_attr(nd.attrs, "fill")
     let stroke_attr = get_attr(nd.attrs, "stroke")
@@ -52,31 +60,37 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
         if st.sx != 1.0 || st.sy != 1.0 { push_scale(scene, st.sx, st.sy) }
         if !is_empty(tf_attr) {
             let tfl = lower(tf_attr)
-            let tp = find(tfl, "translate(")
-            if tp >= 0 {
-                let te = find(slice(tfl, tp + 10), ")")
-                if te > 0 {
-                    let args = sub(tfl, tp + 10, tp + 10 + te)
-                    let tx = parse_f64(split(args, ",", 0))
-                    let ty = if split_count(args, ",") >= 2 { parse_f64(split(args, ",", 1)) } else { 0.0 }
+            let tlen = len(tfl)
+            let mut ti: i64 = 0
+            while ti < tlen {
+                let rest_t = slice(tfl, ti)
+                let lp = find(rest_t, "(")
+                if lp < 0 { break }
+                let rp = find(slice(rest_t, lp + 1), ")")
+                if rp < 0 { break }
+                let fname = trim(sub(rest_t, 0, lp))
+                let args = norm_svg_args(sub(rest_t, lp + 1, lp + 1 + rp))
+                ti = ti + lp + 1 + rp + 1
+                let ac = split_count(args, " ")
+                if eq(fname, "translate") && ac >= 1 {
+                    let tx = parse_f64(split(args, " ", 0))
+                    let ty = if ac >= 2 { parse_f64(split(args, " ", 1)) } else { 0.0 }
                     push_translate(scene, tx, ty)
-                }
-            }
-            let rp = find(tfl, "rotate(")
-            if rp >= 0 {
-                let re = find(slice(tfl, rp + 7), ")")
-                if re > 0 {
-                    let deg = parse_f64(sub(tfl, rp + 7, rp + 7 + re))
-                    push_rotate(scene, deg * 3.141592653589793 / 180.0)
-                }
-            }
-            let sp = find(tfl, "scale(")
-            if sp >= 0 {
-                let se = find(slice(tfl, sp + 6), ")")
-                if se > 0 {
-                    let args = sub(tfl, sp + 6, sp + 6 + se)
-                    let sx = parse_f64(split(args, ",", 0))
-                    let sy = if split_count(args, ",") >= 2 { parse_f64(split(args, ",", 1)) } else { sx }
+                } else if eq(fname, "rotate") && ac >= 1 {
+                    let deg = parse_f64(split(args, " ", 0))
+                    let rad = deg * 3.141592653589793 / 180.0
+                    if ac >= 3 {
+                        let rcx = parse_f64(split(args, " ", 1))
+                        let rcy = parse_f64(split(args, " ", 2))
+                        push_translate(scene, rcx, rcy)
+                        push_rotate(scene, rad)
+                        push_translate(scene, 0.0 - rcx, 0.0 - rcy)
+                    } else {
+                        push_rotate(scene, rad)
+                    }
+                } else if eq(fname, "scale") && ac >= 1 {
+                    let sx = parse_f64(split(args, " ", 0))
+                    let sy = if ac >= 2 { parse_f64(split(args, " ", 1)) } else { sx }
                     push_scale(scene, sx, sy)
                 }
             }
@@ -238,19 +252,30 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
     let bx = boxes.get(nid)
     if nd.is_text || eq(st.display, "none") || st.opacity <= 0.001 { return }
 
-    let has_xform = st.tx != 0.0 || st.ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0
-    let need_save = has_xform || st.opacity < 0.999 || st.overflow_hidden || st.mix_blend != 0
+    let eff_tx = st.tx + bx.w * st.tx_pct
+    let eff_ty = st.ty + bx.h * st.ty_pct
+    let has_xform = eff_tx != 0.0 || eff_ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0
+    let need_save = has_xform || st.opacity < 0.999 || st.overflow_hidden || st.has_clip_inset || st.mix_blend != 0
     if need_save {
         push_save(scene)
         if st.opacity < 0.999 { push_alpha(scene, st.opacity) }
         if st.mix_blend != 0 { push_blend(scene, st.mix_blend) }
         if has_xform {
-            let cx = bx.x + bx.w * 0.5
-            let cy = bx.y + bx.h * 0.5
-            push_translate(scene, cx + st.tx, cy + st.ty)
+            let ox = bx.x + (if st.orig_x_pct { bx.w * st.orig_x } else { st.orig_x })
+            let oy = bx.y + (if st.orig_y_pct { bx.h * st.orig_y } else { st.orig_y })
+            push_translate(scene, ox + eff_tx, oy + eff_ty)
             if st.rot_rad != 0.0 { push_rotate(scene, st.rot_rad) }
             if st.sx != 1.0 || st.sy != 1.0 { push_scale(scene, st.sx, st.sy) }
-            push_translate(scene, 0.0 - cx, 0.0 - cy)
+            push_translate(scene, 0.0 - ox, 0.0 - oy)
+        }
+        if st.has_clip_inset && bx.w > 0.0 && bx.h > 0.0 {
+            let ct = if st.clip_t_pct { bx.h * st.clip_t } else { st.clip_t }
+            let cr = if st.clip_r_pct { bx.w * st.clip_r } else { st.clip_r }
+            let cb = if st.clip_b_pct { bx.h * st.clip_b } else { st.clip_b }
+            let cl = if st.clip_l_pct { bx.w * st.clip_l } else { st.clip_l }
+            let cw = f_max(0.0, bx.w - cl - cr)
+            let ch = f_max(0.0, bx.h - ct - cb)
+            push_clip(scene, bx.x + cl, bx.y + ct, cw, ch)
         }
     }
 
@@ -341,11 +366,41 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             return
         }
 
-        // Direct text
-        let txt = node_direct_text(doc, nid)
-        if !is_empty(txt) {
-            let inner_w = f_max(1.0, bx.w - st.pad_l - st.pad_r)
-            paint_wrapped_text(scene, txt, bx.x + st.pad_l, bx.y + st.pad_t, inner_w, st)
+        // Direct text (or per-child positioned `#text` nodes when mixed with inline element children)
+        let mut has_el_flow = false
+        let mut fc = nd.first_child
+        while fc >= 0 {
+            let fcn = doc.nodes.get(fc)
+            if !fcn.is_text {
+                let fcst = styles.get(fc)
+                if !eq(fcst.display, "none") && !eq(fcst.position, "absolute") && !eq(fcst.position, "fixed") {
+                    has_el_flow = true
+                    break
+                }
+            }
+            fc = fcn.next_sibling
+        }
+        if nd.has_text_js || !has_el_flow {
+            let txt = node_direct_text(doc, nid)
+            if !is_empty(txt) {
+                let inner_w = f_max(1.0, bx.w - st.pad_l - st.pad_r)
+                paint_wrapped_text(scene, txt, bx.x + st.pad_l, bx.y + st.pad_t, inner_w, st)
+            }
+        } else {
+            let mut tc = nd.first_child
+            while tc >= 0 {
+                let tcn = doc.nodes.get(tc)
+                if tcn.is_text && !is_empty(tcn.text) {
+                    let tbx = boxes.get(tc)
+                    if tbx.visible && tbx.w > 0.0 {
+                        let tstr = if st.text_transform == 1 { upper(tcn.text) }
+                            else if st.text_transform == 2 { lower(tcn.text) }
+                            else { tcn.text }
+                        push_text(scene, tstr, tbx.x, tbx.y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, tbx.w, 0)
+                    }
+                }
+                tc = tcn.next_sibling
+            }
         }
     }
 

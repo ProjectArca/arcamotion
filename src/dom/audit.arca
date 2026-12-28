@@ -2,7 +2,7 @@
 
 import { List } from "std/list"
 import { Dict } from "std/dict"
-import { eq, is_empty, to_string, trim, lower, split_count, split, find, sub } from "std/string"
+import { eq, is_empty, to_string, trim, lower, split_count, split, find, sub, replace } from "std/string"
 import { Document, DomNode } from "@/dom/html"
 import { Stylesheet } from "@/dom/css"
 import { ComputedStyle, is_supported_css_prop } from "@/dom/style"
@@ -104,6 +104,28 @@ export fn audit_layout(doc: Document, sheet: Stylesheet, styles: List<ComputedSt
     return issues
 }
 
+export fn audit_js_errors(js_errors: List<string>, issues: List<AuditIssue>) {
+    let n = js_errors.len()
+    let mut i: i64 = 0
+    while i < n {
+        issues.push(AuditIssue {
+            severity: "error",
+            code: "JS_ERROR",
+            node_desc: "<script>",
+            message: js_errors.get(i)
+        })
+        i = i + 1
+    }
+}
+
+fn json_esc(s: string) -> string {
+    let mut r = replace(s, "\\", "\\\\")
+    r = replace(r, "\"", "\\\"")
+    r = replace(r, "\n", "\\n")
+    r = replace(r, "\r", "")
+    return r
+}
+
 export fn print_audit(issues: List<AuditIssue>, as_json: bool) -> bool needs { Stdio } {
     let n = issues.len()
     let mut errs: i64 = 0
@@ -118,7 +140,7 @@ export fn print_audit(issues: List<AuditIssue>, as_json: bool) -> bool needs { S
         while i < n {
             let it = issues.get(i)
             if i > 0 { s = s + "," }
-            s = s + "{\"severity\":\"" + it.severity + "\",\"code\":\"" + it.code + "\",\"node\":\"" + it.node_desc + "\",\"message\":\"" + it.message + "\"}"
+            s = s + "{\"severity\":\"" + it.severity + "\",\"code\":\"" + it.code + "\",\"node\":\"" + json_esc(it.node_desc) + "\",\"message\":\"" + json_esc(it.message) + "\"}"
             i = i + 1
         }
         s = s + "]}"
