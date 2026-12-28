@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Example — Grill Composer (9:16 45s Comic-Ink Short Reel)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1080px; height: 1920px; overflow: hidden;
+    background: #fbf5e6; color: #111111;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  #stage {
+    position: relative; width: 1080px; height: 1920px; overflow: hidden;
+    background-color: #fbf5e6;
+    background-image: radial-gradient(rgba(17, 17, 17, 0.14) 2px, transparent 2.2px);
+    background-size: 18px 18px;
+  }
+  #speed-cv { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+  #cam { position: absolute; inset: 0; }
+
+  /* Progress Rail (retention booster at safe top) */
+  .rail-track {
+    position: absolute; left: 64px; right: 64px; top: 170px; height: 12px;
+    background: #ffffff; border: 3px solid #111111; border-radius: 999px; overflow: hidden;
+  }
+  #rail-fill { height: 100%; width: 100%; background: #ef233c; transform-origin: 0 50%; }
+
+  /* Top Story Circle Pill */
+  .beat-pill {
+    position: absolute; left: 64px; top: 212px;
+    padding: 12px 24px; background: #111111; color: #ffd60a;
+    border: 4px solid #111111; box-shadow: 6px 6px 0 #ef233c;
+    font: 900 22px/1 monospace; letter-spacing: 0.1em; white-space: nowrap;
+  }
+  .spec-tag {
+    position: absolute; right: 64px; top: 218px;
+    padding: 10px 18px; background: #ffffff; color: #111111;
+    border: 4px solid #111111; box-shadow: 5px 5px 0 #111111;
+    font: 800 18px/1 monospace; white-space: nowrap;
+  }
+
+  /* Central Comic Stage Panel (9:16 Safe Focal Zone: y 300..1180) */
+  .panel {
+    position: absolute; left: 64px; right: 140px; top: 310px; height: 860px;
+    background: #ffffff; border: 7px solid #111111; border-radius: 10px;
+    box-shadow: 14px 14px 0 #111111; padding: 42px;
+    display: flex; flex-direction: column; justify-content: center;
+    opacity: 0;
+  }
+
+  /* Fake UI Notification & Chat Components (styled in comic-ink!) */
+  .fake-notif {
+    background: #ffffff; border: 5px solid #111111; border-radius: 22px;
+    box-shadow: 9px 9px 0 #111111; padding: 26px 28px; margin-bottom: 24px;
+  }
+  .fn-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .fn-app { display: flex; align-items: center; gap: 14px; font-size: 24px; font-weight: 900; }
+  .fn-icon {
+    width: 44px; height: 44px; border-radius: 10px; background: #ef233c; color: #ffffff;
+    border: 4px solid #111111; display: flex; align-items: center; justify-content: center;
+    font-size: 26px; font-weight: 900;
+  }
+  .fn-time { font: 700 20px/1 monospace; color: #52525b; }
+  .fn-msg { font-size: 30px; font-weight: 800; line-height: 1.25; color: #111111; }
+  .chat-in {
+    align-self: flex-start; width: 82%; padding: 22px 26px; margin-top: 16px;
+    background: #f4f4f5; border: 5px solid #111111; border-radius: 20px;
+    box-shadow: 7px 7px 0 #111111; font-size: 28px; font-weight: 800;
+  }
+  .chat-out {
+    align-self: flex-end; width: 82%; padding: 22px 26px; margin-top: 18px;
+    background: #00bbf9; color: #111111; border: 5px solid #111111; border-radius: 20px;
+    box-shadow: 7px 7px 0 #111111; font-size: 28px; font-weight: 900;
+  }
+
+  /* Panel typography & graphics */
+  .p-kicker {
+    display: inline-block; align-self: flex-start; padding: 10px 18px; margin-bottom: 24px;
+    background: #ffd60a; border: 4px solid #111111; box-shadow: 5px 5px 0 #111111;
+    font: 900 22px/1 monospace; letter-spacing: 0.08em;
+  }
+  .p-big { font-size: 92px; font-weight: 900; line-height: 0.98; letter-spacing: -0.04em; text-transform: uppercase; }
+  .p-red { color: #ef233c; }
+  .p-cyan { color: #0284c7; }
+  .p-body { font-size: 32px; font-weight: 700; line-height: 1.32; color: #27272a; margin-top: 24px; }
+
+  .meter-box { margin-top: 32px; display: flex; flex-direction: column; gap: 20px; }
+  .m-row { display: flex; flex-direction: column; gap: 8px; }
+  .m-lbl { font: 900 24px/1 monospace; display: flex; justify-content: space-between; }
+  .m-track { height: 42px; background: #f4f4f5; border: 5px solid #111111; }
+  .m-fill { height: 100%; transform-origin: 0 50%; }
+
+  .stamp {
+    align-self: center; margin-top: 30px; padding: 18px 34px;
+    background: #ef233c; color: #ffffff; border: 6px solid #111111;
+    box-shadow: 9px 9px 0 #111111; font-size: 40px; font-weight: 900;
+    transform: rotate(-3deg); white-space: nowrap;
+  }
+
+  /* Safe-Zone Kinetic-Type Word Slam Captions (y: 1220..1460, strictly above 1500px phone chrome!) */
+  #caption-wrap {
+    position: absolute; left: 56px; right: 140px; top: 1235px;
+    text-align: center;
+  }
+  #caption {
+    display: inline-block; padding: 18px 28px;
+    background: #111111; color: #ffffff;
+    border: 6px solid #111111; box-shadow: 10px 10px 0 #ffd60a;
+    font-size: 74px; font-weight: 900; line-height: 1.04;
+    letter-spacing: -0.03em; text-transform: uppercase;
+  }
+  #caption .pop { color: #ffd60a; }
+  #caption .hot { color: #ff4d6d; }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="grill-comic-reel" data-width="1080" data-height="1920" data-fps="30" data-duration="45">
+  <!-- Beat-aligned procedural SFX across the 45s 8-step Story Circle -->
+  <audio src="sfx:pad" data-start="0.0" data-duration="45.0" data-volume="0.16" data-fade-in="0.5" data-fade-out="1.5" data-fx="lowpass=1400"></audio>
+  <audio src="sfx:pop" data-start="0.18" data-duration="0.22" data-volume="0.55"></audio>
+  <audio src="sfx:glitch" data-start="4.55" data-duration="0.28" data-volume="0.52" data-fx="bitcrush=6"></audio>
+  <audio src="sfx:whoosh" data-start="10.0" data-duration="0.55" data-volume="0.50"></audio>
+  <audio src="sfx:pop" data-start="15.55" data-duration="0.24" data-volume="0.48"></audio>
+  <audio src="sfx:riser" data-start="21.3" data-duration="1.2" data-volume="0.45"></audio>
+  <audio src="sfx:impact" data-start="22.5" data-duration="0.75" data-volume="0.70" data-fx="compress;limit"></audio>
+  <audio src="sfx:swoosh" data-start="29.0" data-duration="0.45" data-volume="0.45"></audio>
+  <audio src="sfx:chime" data-start="34.6" data-duration="1.3" data-volume="0.50" data-fx="reverb=0.4"></audio>
+  <audio src="sfx:subdrop" data-start="39.5" data-duration="1.4" data-volume="0.65"></audio>
+
+  <canvas id="speed-cv" width="1080" height="1920"></canvas>
+
+  <div id="cam">
+    <div class="rail-track"><div id="rail-fill"></div></div>
+    <div class="beat-pill" id="beat-pill">1 / 8 · YOU (FAKE UI)</div>
+    <div class="spec-tag">COMIC-INK · 9:16</div>
+
+    <!-- BEAT 1 (0.0-4.5s): YOU — Fake UI Hook -->
+    <div class="panel" id="p0" style="background:#fffdf5;">
+      <div class="fake-notif" id="fn1">
+        <div class="fn-top">
+          <div class="fn-app"><div class="fn-icon"><span>!</span></div><span>RENDER QUEUE</span></div>
+          <div class="fn-time">now</div>
+        </div>
+        <div class="fn-msg">Chromium Renderer hit 14.2 GB RAM. Export crashed at 99%.</div>
+      </div>
+      <div class="chat-in" id="ch1">"Wait... why do we ship an entire browser just to render a 45s reel?"</div>
+      <div class="chat-out" id="ch2">"We don't anymore."</div>
+    </div>
+
+    <!-- BEAT 2 (4.5-10.0s): NEED — Agitate Pain -->
+    <div class="panel" id="p1" style="background:#ffe5ec;">
+      <div class="p-kicker">STEP 02 · NEED</div>
+      <div class="p-big">420 MB <span class="p-red">BLOAT</span><br>EVERY BUILD.</div>
+      <div class="p-body">Docker images balloon. Cold starts drag 18 seconds. Fans scream on every single 1080p clip.</div>
+      <div class="stamp">STOP THE BROWSER TAX!</div>
+    </div>
+
+    <!-- BEAT 3 (10.0-15.5s): GO — Cross the Threshold -->
+    <div class="panel" id="p2" style="background:#e0f7ff;">
+      <div class="p-kicker">STEP 03 · GO</div>
+      <div class="p-big">DELETE<br><span class="p-cyan">CHROMIUM.</span></div>
+      <div class="p-body">Keep the HTML, CSS, SVG, Canvas &amp; WebGL2 syntax you already love — swap the engine underneath.</div>
+    </div>
+
+    <!-- BEAT 4 (15.5-22.5s): SEARCH — Trials & Comparison -->
+    <div class="panel" id="p3" style="background:#ffffff;">
+      <div class="p-kicker">STEP 04 · SEARCH</div>
+      <div class="p-big" style="font-size:74px;">SAME SCENE.<br>REAL NUMBERS.</div>
+      <div class="meter-box">
+        <div class="m-row">
+          <div class="m-lbl"><span>ARCAMOTION (NATIVE)</span><span style="color:#0284c7;">54.1 s</span></div>
+          <div class="m-track"><div class="m-fill" id="mb0" style="width:22%;background:#00bbf9;"></div></div>
+        </div>
+        <div class="m-row">
+          <div class="m-lbl"><span>BLOODMOTION</span><span>115.5 s</span></div>
+          <div class="m-track"><div class="m-fill" id="mb1" style="width:45%;background:#ffd60a;"></div></div>
+        </div>
+        <div class="m-row">
+          <div class="m-lbl"><span>CHROMIUM ENGINE</span><span style="color:#ef233c;">267.7 s</span></div>
+          <div class="m-track"><div class="m-fill" id="mb2" style="width:100%;background:#ef233c;"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BEAT 5 (22.5-29.0s): FIND — Breakthrough Centerpiece -->
+    <div class="panel" id="p4" style="background:#ffd60a;">
+      <div class="p-kicker" style="background:#111111;color:#ffd60a;">STEP 05 · FIND</div>
+      <div class="p-big" style="font-size:112px;">466 KB<br>BINARY!</div>
+      <div class="p-body" style="color:#111111;">Native ARM64 NEON + QuickJS/JSC + SVG Filter DAG + Headless WebGL2 + 48 kHz Procedural SFX.</div>
+    </div>
+
+    <!-- BEAT 6 (29.0-34.5s): TAKE — Honest Tradeoff / Proof -->
+    <div class="panel" id="p5" style="background:#ffffff;">
+      <div class="p-kicker">STEP 06 · TAKE</div>
+      <div class="p-big" style="font-size:74px;">HONEST <span class="p-red">CRAFT.</span></div>
+      <div class="p-body">Not a full web browser — a purpose-built deterministic motion engine. `arcamotion check` catches JS errors and unsupported CSS before you render a single frame.</div>
+    </div>
+
+    <!-- BEAT 7 (34.5-39.5s): RETURN — Fake UI Transformed! -->
+    <div class="panel" id="p6" style="background:#dcfce7;">
+      <div class="fake-notif">
+        <div class="fn-top">
+          <div class="fn-app"><div class="fn-icon" style="background:#16a34a;"><span>OK</span></div><span>ARCAMOTION</span></div>
+          <div class="fn-time">0.74s</div>
+        </div>
+        <div class="fn-msg">Rendered 9:16 comic reel · 48kHz stereo SFX muxed · 0 warnings.</div>
+      </div>
+      <div class="chat-out" style="background:#ffd60a;">"Wait... it ALREADY finished?!"</div>
+    </div>
+
+    <!-- BEAT 8 (39.5-45.0s): CHANGE — New Normal + CTA -->
+    <div class="panel" id="p7" style="background:#111111;color:#ffffff;border-color:#111111;box-shadow:14px 14px 0 #ef233c;">
+      <div class="p-kicker" style="background:#00bbf9;color:#111111;">STEP 08 · CHANGE</div>
+      <div class="p-big" style="color:#ffffff;">ARCA<span style="color:#ffd60a;">MOTION</span></div>
+      <div class="p-body" style="color:#e4e4e7;">Grill your next reel with 19 built-in Agent Skills.<br><br>arcamotion skills install</div>
+      <div class="stamp" style="background:#ffd60a;color:#111111;">ZERO CHROMIUM.</div>
+    </div>
+
+    <!-- Safe-Zone Word Slam Captions -->
+    <div id="caption-wrap"><div id="caption">READY</div></div>
+  </div>
+</div>
+<script>
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const easeOutBack = x => 1 + 2.3 * Math.pow(x - 1, 3) + 1.3 * Math.pow(x - 1, 2);
+  const easeOutExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+
+  const BEATS = [
+    { id: 'p0', t0: 0.0,  t1: 4.5,  lbl: '1 / 8 · YOU (FAKE UI)',   tilt: -1.2 },
+    { id: 'p1', t0: 4.5,  t1: 10.0, lbl: '2 / 8 · NEED (PAIN)',     tilt:  1.4 },
+    { id: 'p2', t0: 10.0, t1: 15.5, lbl: '3 / 8 · GO (PIVOT)',      tilt: -1.1 },
+    { id: 'p3', t0: 15.5, t1: 22.5, lbl: '4 / 8 · SEARCH (PROOF)',  tilt:  0.8 },
+    { id: 'p4', t0: 22.5, t1: 29.0, lbl: '5 / 8 · FIND (466 KB)',   tilt: -1.6 },
+    { id: 'p5', t0: 29.0, t1: 34.5, lbl: '6 / 8 · TAKE (HONESTY)',  tilt:  1.0 },
+    { id: 'p6', t0: 34.5, t1: 39.5, lbl: '7 / 8 · RETURN (WIN)',    tilt: -0.9 },
+    { id: 'p7', t0: 39.5, t1: 45.1, lbl: '8 / 8 · CHANGE (CTA)',    tilt:  0.0 }
+  ];
+
+  // Kinetic-Type Word Slam Cues across all 45s
+  const CUES = [
+    { t0: 0.0,  t1: 2.1,  words: ["CRASHED", "AT", "99%?"], hi: 2, cls: "hot" },
+    { t0: 2.1,  t1: 4.5,  words: ["DELETE", "CHROMIUM."], hi: 1, cls: "pop" },
+    { t0: 4.5,  t1: 7.2,  words: ["420 MB", "BROWSER", "TAX"], hi: 0, cls: "hot" },
+    { t0: 7.2,  t1: 10.0, words: ["JUST", "FOR", "ONE MP4."], hi: 2, cls: "pop" },
+    { t0: 10.0, t1: 12.8, words: ["KEEP", "YOUR", "HTML."], hi: 2, cls: "pop" },
+    { t0: 12.8, t1: 15.5, words: ["SWAP", "THE", "ENGINE."], hi: 2, cls: "pop" },
+    { t0: 15.5, t1: 19.0, words: ["4.9X", "FASTER", "RENDER"], hi: 0, cls: "pop" },
+    { t0: 19.0, t1: 22.5, words: ["HALF", "THE", "MEMORY."], hi: 0, cls: "pop" },
+    { t0: 22.5, t1: 25.8, words: ["466 KB", "NATIVE", "BINARY"], hi: 0, cls: "pop" },
+    { t0: 25.8, t1: 29.0, words: ["SVG,", "WEBGL2", "+ SFX."], hi: 1, cls: "pop" },
+    { t0: 29.0, t1: 31.8, words: ["CATCH", "BUGS", "EARLY"], hi: 1, cls: "hot" },
+    { t0: 31.8, t1: 34.5, words: ["WITH", "ARCAMOTION", "CHECK."], hi: 2, cls: "pop" },
+    { t0: 34.5, t1: 37.0, words: ["DONE", "IN", "0.74 SEC"], hi: 2, cls: "pop" },
+    { t0: 37.0, t1: 39.5, words: ["ZERO", "WARNINGS."], hi: 0, cls: "pop" },
+    { t0: 39.5, t1: 42.3, words: ["19 AGENT", "SKILLS", "BUILT-IN"], hi: 0, cls: "pop" },
+    { t0: 42.3, t1: 45.1, words: ["TRY", "ARCAMOTION", "NOW."], hi: 1, cls: "pop" }
+  ];
+
+  const hitTimes = BEATS.map(b => b.t0);
+  const cv = document.getElementById('speed-cv');
+  const ctx = cv.getContext('2d');
+  const cam = document.getElementById('cam');
+  const railFill = document.getElementById('rail-fill');
+  const beatPill = document.getElementById('beat-pill');
+  const capEl = document.getElementById('caption');
+  const fn1 = document.getElementById('fn1'), ch1 = document.getElementById('ch1'), ch2 = document.getElementById('ch2');
+  const bars = ['mb0', 'mb1', 'mb2'].map(id => document.getElementById(id));
+
+  window.film = {
+    duration: 45,
+    seek(t) {
+      // 1. 12fps Comic Manga Radial Speedlines on Canvas 2D
+      ctx.clearRect(0, 0, 1080, 1920);
+      const step = Math.floor(t * 12) * 0.21;
+      ctx.strokeStyle = 'rgba(17, 17, 17, 0.13)';
+      for (let i = 0; i < 44; i++) {
+        const a = (i / 44) * Math.PI * 2 + step;
+        const r0 = 330 + ((i * 53) % 150);
+        ctx.lineWidth = (i % 3 === 0) ? 5 : 2;
+        ctx.beginPath();
+        ctx.moveTo(540 + Math.cos(a) * r0, 740 + Math.sin(a) * r0);
+        ctx.lineTo(540 + Math.cos(a) * 1450, 740 + Math.sin(a) * 1450);
+        ctx.stroke();
+      }
+
+      // 2. Micro Camera Shake on Comic Panel Slams
+      let sx = 0, sy = 0;
+      for (const h of hitTimes) {
+        const dt = t - h;
+        if (dt >= 0 && dt < 0.24) {
+          const mag = Math.exp(-dt * 20) * 14;
+          sx += Math.sin(dt * 180) * mag;
+          sy += Math.cos(dt * 150) * mag * 0.7;
+        }
+      }
+      cam.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+
+      // 3. Progress Rail
+      railFill.style.transform = `scaleX(${clamp(t / 45).toFixed(4)})`;
+
+      // 4. Story Circle Panels (Comic Panel Slam)
+      for (const b of BEATS) {
+        const el = document.getElementById(b.id);
+        const on = t >= b.t0 && t < b.t1;
+        if (!on) { el.style.opacity = '0'; continue; }
+        beatPill.textContent = b.lbl;
+        const p = easeOutBack(clamp((t - b.t0) / 0.34));
+        el.style.opacity = '1';
+        el.style.transform = `scale(${(0.84 + 0.16 * p).toFixed(4)}) rotate(${(b.tilt * (1.2 - 0.2 * p)).toFixed(2)}deg)`;
+      }
+
+      // Beat 1 Fake UI stagger
+      fn1.style.transform = `translateY(${((1 - easeOutBack(clamp((t - 0.1) / 0.35))) * -90).toFixed(1)}px)`;
+      ch1.style.opacity = String(clamp((t - 1.15) / 0.25).toFixed(3));
+      ch2.style.opacity = String(clamp((t - 2.35) / 0.25).toFixed(3));
+
+      // Beat 4 Benchmark bars
+      bars.forEach((mb, i) => {
+        const bp = easeOutExpo(clamp((t - (16.0 + i * 0.25)) / 0.95));
+        mb.style.transform = `scaleX(${bp.toFixed(4)})`;
+      });
+
+      // 5. Kinetic-Type Word Slam Captions
+      const c = CUES.find(x => t >= x.t0 && t < x.t1) || CUES[CUES.length - 1];
+      const cp = clamp((t - c.t0) / 0.16);
+      const csc = 1 + 0.26 * Math.pow(1 - cp, 3);
+      capEl.style.transform = `scale(${csc.toFixed(4)})`;
+      capEl.innerHTML = c.words.map((w, i) => i === c.hi ? `<span class="${c.cls}">${w}</span>` : w).join(' ');
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>

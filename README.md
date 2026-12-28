@@ -46,7 +46,9 @@ arca build --backend=c -O3 -o build/arcamotion src/main.arca
 
 ### Examples
 
-All **16 ArcaMotion Agent Skills** ship with dedicated, verified runnable examples under [`examples/`](examples/README.md), including:
+All **19 ArcaMotion Agent Skills** ship with dedicated, verified runnable examples under [`examples/`](examples/README.md), including:
+
+- [`examples/grill-comic-reel/`](examples/grill-comic-reel/index.html) — **12-Dimension Grill Composer (`9:16` 45s)**: `comic-ink` halftone, `fake-ui` hook, 8-step `story-circle`, `speedlines`, `kinetic-type` Word Slam captions
 
 - [`examples/hello-keyframes/`](examples/hello-keyframes/index.html) — CSS `@keyframes` + inline SVG (`1280×720 @ 30fps`)
 - [`examples/motion-cards/`](examples/motion-cards/index.html) — GSAP timeline + staggered glass cards

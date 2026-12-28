@@ -48,3 +48,7 @@ Animate `scale` or opacity slowly across beats for organic ink diffusion.
 ## 8. Retro CRT / Phosphor Terminal
 - **Palette**: Deep CRT `#060d0a`, phosphor green `#33ff99` or amber `#ffb000`.
 - **Technique**: Repeating 4px scanline overlay (`linear-gradient(rgba(0,0,0,0) 50%, rgba(0,0,0,0.28) 50%)`), soft phosphor `text-shadow: 0 0 12px rgba(51,255,153,0.6)`, subtle radial vignette at viewport corners.
+
+## 9. Comic Ink / Graphic Novel (`comic-ink`)
+- **Palette**: Warm comic paper `#fbf5e6`, heavy ink `#111111`, punch red `#ef233c`, pop yellow `#ffd60a`, comic cyan `#00bbf9`.
+- **Technique**: Halftone Ben-Day dot field (`radial-gradient(rgba(17,17,17,0.14) 2px, transparent 2.2px)` at `background-size: 16px 16px`), thick `6px solid #111111` panel frames with hard zero-blur offset shadows (`12px 12px 0 #111111`), 12fps stepped Canvas 2D radial manga speedlines, and micro camera-shake slams.

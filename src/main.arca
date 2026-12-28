@@ -67,7 +67,7 @@ fn print_subcmd_help(subcmd: string) needs { Stdio } {
     }
     if eq(subcmd, "skills") {
         println("Usage: arcamotion skills <list|install> [--agent all|claude|cursor|codex|antigravity|opencode|project]")
-        println("  Installs the bundled 16-skill ArcaMotion motion-graphics collection (with references & templates) into AI coding agents.")
+        println("  Installs the bundled 19-skill ArcaMotion motion-graphics collection (with references & templates) into AI coding agents.")
         return
     }
     if eq(subcmd, "sfx") {

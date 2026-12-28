@@ -1,5 +1,5 @@
 /// Agent Skills Installer (`arcamotion skills list | install [--agent ...]`)
-/// Installs ArcaMotion's unified, curated 16-skill Motion Skills Collection (with full references/ & templates/)
+/// Installs ArcaMotion's unified, curated 19-skill Motion Skills Collection (with full references/ & templates/)
 /// directly into AI coding agent skill directories (Claude Code, Cursor, Codex, Antigravity, OpenCode, or project `.agents/skills`).
 
 import { eq, is_empty, lower, to_string } from "std/string"
@@ -20,7 +20,7 @@ fn copy_skills_to(src_dir: string, dst_dir: string, label: string) -> bool needs
     let cmd = "mkdir -p \"" + dst_dir + "\" && for d in \"" + src_dir + "\"/*/; do [ -f \"${d}SKILL.md\" ] && cp -R \"${d%/}\" \"" + dst_dir + "/\"; done"
     let rc = exec_status(cmd)
     if rc == 0 {
-        println("  [ok] installed 16 ArcaMotion skills (with references & templates) -> " + dst_dir + " (" + label + ")")
+        println("  [ok] installed 19 ArcaMotion skills (with references & templates) -> " + dst_dir + " (" + label + ")")
         return true
     }
     println("  [warn] failed to install skills -> " + dst_dir + " (" + label + ")")
@@ -29,8 +29,11 @@ fn copy_skills_to(src_dir: string, dst_dir: string, label: string) -> bool needs
 
 export fn run_skills(action: string, target_agent: string) -> i64 needs { Fs, Process, Stdio } {
     if eq(action, "list") || is_empty(action) {
-        println("ArcaMotion Motion Skills Collection (16 curated skills + 26 references + 3 templates):")
+        println("ArcaMotion Motion Skills Collection (19 curated skills + 32 references + 3 templates):")
         println("  - arcamotion                 Core CLI, engine API contract, starter.html template")
+        println("  - arca-grill-composer        12-Dimension Creative Director & Grilling Composer (all formats/styles)")
+        println("  - arca-viral-hooks           Vertical 9:16 safe zones, 10 scroll-stopper hooks & 7 Fake UI kits")
+        println("  - arca-captions-subtitles    8 caption styles (Word Slam kinetic-type, karaoke, Hormozi, comic, .vtt)")
         println("  - arca-animation-principles  12 principles, easing/spring physics, art direction playbook")
         println("  - arca-shot-cards            59+ categorized modular shot-card recipes (covering 124 patterns)")
         println("  - arca-explainer-video       Clean demo (45-90s), one-take story (10-30s), hype reel + template")

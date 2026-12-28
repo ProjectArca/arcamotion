@@ -8,10 +8,11 @@ arcamotion snapshot examples/<name>/index.html --at 1.5,3.0 -o preview
 arcamotion render examples/<name>/index.html -o out.mp4
 ```
 
-## Skill-to-Example Matrix (All 16 Skills Covered)
+## Skill-to-Example Matrix (All 19 Skills Covered)
 
 | Example | Skill Demonstrated | Highlights & Render Command |
 |---|---|---|
+| [`grill-comic-reel/`](grill-comic-reel/index.html) | `arca-grill-composer`, `arca-viral-hooks`, `arca-captions-subtitles` | **9:16 45s Short Reel**: `comic-ink` halftone + `fake-ui` hook + 8-step `story-circle` + radial speedlines + `kinetic-type` Word Slam captions |
 | [`hello-keyframes/`](hello-keyframes/index.html) | `arcamotion` | CSS `@keyframes` + inline SVG (`1280×720 @ 30fps`) |
 | [`motion-cards/`](motion-cards/index.html) | `arcamotion` | GSAP timeline + staggered glassmorphism cards (`1920×1080 @ 60fps`) |
 | [`audio-sfx/`](audio-sfx/index.html) | `arca-sound-design` | External WAV multi-track `<audio>` muxing (`bed.wav` + `chime.wav`) |
