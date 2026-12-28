@@ -26,6 +26,7 @@ typedef struct {
 
 ArcaPixelBuf *arca_raster_get_buf(int64_t h);
 int64_t arca_raster_alloc_buf(int w, int h);
+void arca_raster_destroy(int64_t h);
 void arca_raster_rgba_to_yuv420(const uint8_t *rgba, int w, int h, uint8_t *yuv_out);
 
 /* Blending modes */
