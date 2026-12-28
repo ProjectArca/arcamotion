@@ -6,32 +6,36 @@ Native, headless HTML5 / CSS3 / SVG / Canvas 2D / GSAP / HyperFrames motion-grap
 
 ## Requirements
 
-- **Operating System / Architecture:** **macOS Apple Silicon (`darwin/arm64`)** currently required.
-  - Rasterization & text use ARM64 NEON, CoreText, and ImageIO (`pkg/raster`), and JS/GSAP uses `JavaScriptCore.framework` (`pkg/jsc`).
-  - **Linux / Windows status:** Not yet supported for production rendering (the `pkg/raster` and `pkg/jsc` Linux targets currently compile stubs only). A portable scalar/SSE raster + FreeType + QuickJS backend is planned on the roadmap.
-- **Compiler (build from source):** **Arca `0.2.0`** (`arca --version` → `0.2.0`). Download from [ProjectArca/arca releases](https://github.com/ProjectArca/arca/releases/tag/v0.2.0), or grab a prebuilt macOS binary directly from [ArcaMotion releases](https://github.com/ProjectArca/arcamotion/releases).
-- **Runtime (`ffmpeg`):** `ffmpeg` on `PATH` (e.g. `brew install ffmpeg`) is required for default `libx264`, `--hw` (VideoToolbox), `h265`, `webm`, `mov`, `gif`, and `<audio>` track muxing.
+- **Supported Platforms:**
+  - **macOS Apple Silicon (`darwin/arm64`):** ARM64 NEON SIMD + CoreText + ImageIO (`pkg/raster`) and `JavaScriptCore.framework` (`pkg/jsc`). Supports both `libx264` and Apple VideoToolbox (`--hw`).
+  - **Linux (`x86_64` & `aarch64`):** Portable C/NEON rasterizer + `stb_truetype` / `stb_image` (`pkg/raster`, auto-discovers system TrueType fonts under `/usr/share/fonts`) and embedded **QuickJS-NG** (`pkg/jsc`). Zero `apt` dev-header dependencies (only a C compiler + `-lm -lpthread`).
+  - **Windows:** Experimental / stubs only (not yet supported for production rendering).
+- **Compiler (build from source):** **Arca `0.2.0`** (`arca --version` → `0.2.0`), matching `arca = "0.2.0"` in `arca.toml` and `arcamotion --version`. Download from [ProjectArca/arca releases](https://github.com/ProjectArca/arca/releases) (or download a prebuilt macOS/Linux binary directly from [ArcaMotion releases](https://github.com/ProjectArca/arcamotion/releases)).
+- **Runtime (`ffmpeg`):** `ffmpeg` on `PATH` (`brew install ffmpeg` on macOS, `sudo apt-get install ffmpeg` on Debian/Ubuntu) is required for default `libx264`, `--hw` (VideoToolbox), `h265`, `webm`, `mov`, `gif`, and `<audio>` track muxing.
   - **Without `ffmpeg`:** pass `--native` to use the built-in pure-Arca H.264 Baseline draft encoder (zero external tools, video-only, intended for fast offline drafts rather than final delivery quality).
 
 ## Quick Start
 
-All first-party native adapters (`pkg/raster` and `pkg/jsc`) are vendored inside this repository so a clean clone builds out of the box on macOS Apple Silicon:
+All first-party native adapters (`pkg/raster` and `pkg/jsc`) are vendored inside this repository so a clean clone builds out of the box on both **macOS** and **Linux**:
 
 ```sh
 # 1. Build from a clean clone (requires Arca 0.2.0)
 arca build --backend=c -O3 -o build/arcamotion src/main.arca
 
-# 2. Verify environment (raster, JavaScriptCore, ffmpeg)
+# 2. Verify environment (raster, JS engine, ffmpeg)
 ./build/arcamotion doctor
 
 # 3. Render an example with CSS keyframes + multi-track <audio> SFX
 ./build/arcamotion render examples/audio-sfx/index.html -o audio_demo.mp4
 
-# 4. Render with Apple VideoToolbox hardware acceleration
-./build/arcamotion render bench/ultra-blur-8s-600f/index.html -f 75 --hw -o out.mp4
+# 4. Render GSAP motion cards (JavaScriptCore on macOS, QuickJS-NG on Linux)
+./build/arcamotion render examples/motion-cards/index.html -o motion_cards.mp4
 
 # 5. Export still PNG snapshots before a full render
 ./build/arcamotion snapshot examples/audio-sfx/index.html --at 0.5,1.2,2.5 -o preview
+
+# 6. Optional: Apple VideoToolbox hardware acceleration (macOS)
+./build/arcamotion render bench/ultra-blur-8s-600f/index.html -f 75 --hw -o out.mp4
 ```
 
 ### Examples
@@ -56,7 +60,7 @@ Heavy stress scene ([`bench/ultra-blur-8s-600f/index.html`](bench/ultra-blur-8s-
 
 ## Highlights
 
+- **Cross-Platform Native Engine:** Runs on macOS Apple Silicon (NEON + CoreText + JavaScriptCore) and Linux `x86_64`/`arm64` (Portable C/NEON + `stb_truetype`/`stb_image` + embedded QuickJS-NG).
 - **Real CSS Blur & Glassmorphism:** Downsampled 3-pass Kovesi Gaussian approximation with 99.7% energy conservation (`filter: blur(R)` + `mix-blend-mode: screen`) and inverse-Jacobian SDF `backdrop-filter: blur(R)`.
 - **Native `<audio>` Track Muxing:** Embed `<audio src="sfx.wav" data-start="0" data-volume="1.0">` directly in HTML; `arcamotion render` automatically mixes and muxes 48 kHz stereo AAC into the output MP4.
-- **CPU (`libx264`) & Hardware (`--hw` VideoToolbox):** Default `libx264` output, opt-in `--hw` / `--videotoolbox` for up to `16.6 fps` at `85 MB` peak RSS, or zero-FFmpeg `--native` H.264 Baseline draft mode.
-- **270 KB Native Binary:** Pure Arca `0.2.0` + ARM64 NEON SIMD (`pkg/raster`) + macOS CoreText & JavaScriptCore (`pkg/jsc`).
+- **CPU (`libx264`), Hardware (`--hw` VideoToolbox), & Offline (`--native`):** Portable `libx264` default, Apple VideoToolbox HW acceleration, or zero-FFmpeg pure-Arca H.264 Baseline draft mode.

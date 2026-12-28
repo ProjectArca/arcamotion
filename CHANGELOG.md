@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0] - 2026-12-28
+
+Full **Linux (`x86_64` & `aarch64`) + macOS Apple Silicon** cross-platform release (completing CR-4 alongside CR-1 through CR-7).
+
+### Added
+- **Portable Linux Raster & Font Engine (`pkg/raster/csrc/arca_font_linux.c`, CR-4):**
+  - Embedded single-header `stb_truetype`, `stb_image`, and `stb_image_write` (zero extra `apt` dev libraries required).
+  - Automatic Linux system TrueType font discovery (`/usr/share/fonts`, `/usr/local/share/fonts`) for `sans-serif`, `serif`, and `monospace` across regular & bold weights, plus custom `@font-face` registration, UTF-8 subpixel rendering, kerning, and LRU glyph-run caching.
+- **Embedded QuickJS-NG JavaScript Engine (`pkg/jsc/csrc/arca_jsc_quickjs.c`, CR-4):**
+  - Vendored minimal **QuickJS-NG `v0.19.0`** (4 C files, MIT) implementing the full `pkg/jsc` interface (`console`, `__arca_read_file`, `__arca_gc`, cached `__arca_seek`) so GSAP timelines and Canvas 2D compositions run natively on Linux.
+- **Dynamic Backend Reporting in `arcamotion doctor` (CR-6):**
+  - Exports `raster_backend_info()` and `jsc_backend_info()` so `doctor` and `doctor --json` accurately report the live platform backend on both macOS and Linux.
+- **Cross-Platform CI & Release Workflow (`.github/workflows/ci-release.yml`):**
+  - Automated build, `arca pkg audit`, `doctor`, `snapshot`, and MP4 render tests (`examples/audio-sfx/` + `examples/motion-cards/` GSAP) on both `ubuntu-latest` (`linux-x86_64`) and `macos-14` (`darwin-arm64`), publishing both archives to GitHub Releases.
+
 ## [0.1.1] - 2026-12-28
 
 Developer ergonomics & clean-clone buildability release (addressing first external user feedback CR-1 through CR-7).

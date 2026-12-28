@@ -1,15 +1,15 @@
 /// ArcaMotion CLI Entrypoint — Native Motion-Graphics Renderer in Pure Arca.
 
 import {
-    create, destroy, cpu_count, exec_status
+    create, destroy, cpu_count, exec_status, raster_backend_info
 } from "raster"
-import { jsc_create, jsc_eval, jsc_destroy } from "jsc"
+import { jsc_create, jsc_eval, jsc_destroy, jsc_backend_info } from "jsc"
 import { eq, to_string } from "std/string"
 import { parse_args } from "@/app/args"
 import { run_render, run_piece, run_check, run_snapshot } from "@/app/rota"
 
 fn print_usage() needs { Stdio } {
-    println("arcamotion 0.1.1 (Arca 0.2.0 native HTML/CSS/SVG/Canvas/GSAP motion-graphics renderer)")
+    println("arcamotion 0.2.0 (Arca 0.2.0 native HTML/CSS/SVG/Canvas/GSAP motion-graphics renderer)")
     println("")
     println("Usage:")
     println("  arcamotion render <folder or page.html> [-o film.mp4] [-f 30] [-q draft|looks|standard|high|delivery]")
@@ -33,20 +33,22 @@ fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
     let rast_ok = buf > 0
     if buf > 0 { destroy(buf) }
     let all_ok = rast_ok && js_ok
+    let rast_info = raster_backend_info()
+    let jsc_info = jsc_backend_info()
 
     if as_json {
         let ok_s = if all_ok { "true" } else { "false" }
         let ff_s = if ff_ok { "true" } else { "false" }
         let js_s = if js_ok { "true" } else { "false" }
         let rs_s = if rast_ok { "true" } else { "false" }
-        println("{\"ok\":" + ok_s + ",\"version\":\"0.1.1\",\"arca\":\"0.2.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"raster_neon\":" + rs_s + "}")
+        println("{\"ok\":" + ok_s + ",\"version\":\"0.2.0\",\"arca\":\"0.2.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"jsc_backend\":\"" + jsc_info + "\",\"raster\":" + rs_s + ",\"raster_backend\":\"" + rast_info + "\"}")
     } else {
         println("arcamotion doctor")
-        println("  version:      0.1.1 (Arca 0.2.0)")
+        println("  version:      0.2.0 (Arca 0.2.0)")
         println("  cpu cores:    " + to_string(cpus))
-        println("  raster:       " + (if rast_ok { "ok (ARM64 NEON + CoreText + ImageIO)" } else { "FAILED (requires macOS Apple Silicon: ARM64 NEON + CoreText + ImageIO)" }))
-        println("  javascript:   " + (if js_ok { "ok (JavaScriptCore.framework)" } else { "FAILED (requires macOS JavaScriptCore.framework; Linux/Windows QuickJS backend planned)" }))
-        println("  ffmpeg:       " + (if ff_ok { "ok" } else { "not found (install via 'brew install ffmpeg' for libx264/VT/audio, or pass --native for draft H.264)" }))
+        println("  raster:       " + (if rast_ok { "ok (" + rast_info + ")" } else { "FAILED (rebuild with C backend: arca build --backend=c -O3 -o build/arcamotion src/main.arca)" }))
+        println("  javascript:   " + (if js_ok { "ok (" + jsc_info + ")" } else { "FAILED (JS backend '" + jsc_info + "' failed self-test; supported on macOS JSC and Linux QuickJS-NG)" }))
+        println("  ffmpeg:       " + (if ff_ok { "ok" } else { "not found (install ffmpeg via brew/apt for libx264/VT/audio, or pass --native for draft H.264)" }))
     }
     return if all_ok { 0 } else { 1 }
 }
@@ -58,7 +60,7 @@ fn main() needs { Fs, Process, Stdio, Clock } {
         return
     }
     if eq(o.subcmd, "--version") || eq(o.subcmd, "version") {
-        println("arcamotion 0.1.1 (Arca 0.2.0)")
+        println("arcamotion 0.2.0 (Arca 0.2.0)")
         return
     }
     if eq(o.subcmd, "doctor") {
