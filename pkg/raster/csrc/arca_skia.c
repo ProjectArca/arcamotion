@@ -209,9 +209,15 @@ void arca_skia_sync_buf(int64_t buf_h, uint8_t *pixels, int w, int h) {
 void arca_skia_push_buf_pixels(int64_t buf_h, const uint8_t *pixels, int w, int h) {
     if (!arca_skia_active() || !pixels || buf_h <= 0 || buf_h >= ARCA_RASTER_MAX_BUFS) return;
     int64_t sh = g_sk_handles[buf_h];
-    if (sh > 0 && g_api->blit_rgba) {
+    if (sh <= 0) return;
+    if (g_api->write_pixels_rgba) {
+        g_api->write_pixels_rgba(sh, pixels, w, h);
+        g_sk_dirty[buf_h] = 0;
+    } else if (g_api->blit_rgba) {
+        if (g_api->save) g_api->save(sh);
         g_api->clear(sh, 0);
         g_api->blit_rgba(sh, pixels, w, h, 0, 0, w, h, 0, 0, w, h, 1.0, ARCA_BLEND_NORMAL);
+        if (g_api->restore) g_api->restore(sh);
         g_sk_dirty[buf_h] = 0;
     }
 }

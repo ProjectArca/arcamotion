@@ -46,6 +46,7 @@ typedef struct {
     int64_t (*create)(int w, int h, int use_gpu);
     void    (*destroy)(int64_t sk_h);
     int     (*read_pixels_rgba)(int64_t sk_h, uint8_t *dst_rgba, int w, int h);
+    int     (*write_pixels_rgba)(int64_t sk_h, const uint8_t *src_rgba, int w, int h);
     void    (*clear)(int64_t sk_h, int64_t rgba);
 
     /* Canvas state */

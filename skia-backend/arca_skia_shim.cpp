@@ -93,15 +93,16 @@
 #define ARCA_SKIA_HAS_EGL_GL 0
 #endif
 
-#if __has_include("include/ports/SkFontMgr_coretext.h") && defined(__APPLE__)
-#include "include/ports/SkFontMgr_coretext.h"
+#if __has_include("include/ports/SkFontMgr_mac_ct.h") && defined(__APPLE__)
+#include "include/ports/SkFontMgr_mac_ct.h"
 #define ARCA_FONTMGR_CT 1
 #else
 #define ARCA_FONTMGR_CT 0
 #endif
 
-#if __has_include("include/ports/SkFontMgr_fontconfig.h") && defined(__linux__)
+#if __has_include("include/ports/SkFontMgr_fontconfig.h") && __has_include("include/ports/SkFontScanner_FreeType.h") && defined(__linux__)
 #include "include/ports/SkFontMgr_fontconfig.h"
+#include "include/ports/SkFontScanner_FreeType.h"
 #define ARCA_FONTMGR_FC 1
 #else
 #define ARCA_FONTMGR_FC 0
@@ -177,7 +178,7 @@ static sk_sp<SkFontMgr> get_font_mgr() {
 #if ARCA_FONTMGR_CT
     g_font_mgr = SkFontMgr_New_CoreText(nullptr);
 #elif ARCA_FONTMGR_FC
-    g_font_mgr = SkFontMgr_New_FontConfig(nullptr);
+    g_font_mgr = SkFontMgr_New_FontConfig(nullptr, SkFontScanner_Make_FreeType());
 #else
     g_font_mgr = SkFontMgr::RefEmpty();
 #endif
@@ -310,7 +311,7 @@ static ParsedStops parse_stops(const char *s, double alpha_mul) {
     if (!s || !s[0]) return out;
     const char *p = s;
     while (*p) {
-        while (*p == ';' || *p == ' ') ++p;
+        while (*p == ';' || *p == '|' || *p == ',' || *p == ' ') ++p;
         if (!*p) break;
         char *end = nullptr;
         double pos = std::strtod(p, &end);
@@ -336,7 +337,7 @@ static ParsedStops parse_stops(const char *s, double alpha_mul) {
         int ea = std::clamp(static_cast<int>(std::lround(a * std::clamp(alpha_mul, 0.0, 1.0))), 0, 255);
         out.colors.push_back(SkColorSetARGB(ea, r, g, b));
         out.pos.push_back(static_cast<SkScalar>(std::clamp(pos, 0.0, 1.0)));
-        while (*p && *p != ';') ++p;
+        while (*p && *p != ';' && *p != '|' && *p != ',') ++p;
     }
     return out;
 }
@@ -454,6 +455,16 @@ static int sk_read_pixels_rgba(int64_t sk_h, uint8_t *dst_rgba, int w, int h) {
 #endif
     SkImageInfo dst_info = SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
     return s->surface->readPixels(dst_info, dst_rgba, static_cast<size_t>(w) * 4, 0, 0) ? 1 : 0;
+}
+
+static int sk_write_pixels_rgba(int64_t sk_h, const uint8_t *src_rgba, int w, int h) {
+    SurfSlot *s = get_slot(sk_h);
+    if (!s || !src_rgba || !s->surface) return 0;
+    /* writePixels bypasses SkCanvas matrix, clip, alpha, and blend state completely. */
+    SkImageInfo src_info = SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
+    SkPixmap pm(src_info, src_rgba, static_cast<size_t>(w) * 4);
+    s->surface->writePixels(pm, 0, 0);
+    return 1;
 }
 
 static void sk_clear(int64_t sk_h, int64_t rgba) {
@@ -697,7 +708,7 @@ static void sk_path_stroke_svg(int64_t sk_h, const char *svg_d, double sw, int c
             intervals.insert(intervals.end(), dup.begin(), dup.end());
         }
         if (intervals.size() >= 2) {
-            p.setPathEffect(SkDashPathEffect::Make(intervals.data(), static_cast<int>(intervals.size()), 0.0f));
+            p.setPathEffect(SkDashPathEffect::Make(intervals, 0.0f));
         }
     }
     s->surface->getCanvas()->drawPath(path, p);
@@ -965,6 +976,7 @@ static const ArcaSkiaApi kApi = {
     sk_create,
     sk_destroy,
     sk_read_pixels_rgba,
+    sk_write_pixels_rgba,
     sk_clear,
     sk_save,
     sk_restore,

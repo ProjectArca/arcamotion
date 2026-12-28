@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion × Skia m144 Showcase</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #070b14; color: #f8fafc;
+    font-family: "Helvetica Neue", sans-serif;
+  }
+  #stage {
+    position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    background: radial-gradient(circle at 72% 28%, #162647 0%, #090e1c 55%, #05080f 100%);
+  }
+  .orb {
+    position: absolute; border-radius: 50%;
+    filter: blur(60px); opacity: 0.55;
+  }
+  #orb-a { width: 620px; height: 620px; left: -120px; top: -140px; background: #0ea5e9; }
+  #orb-b { width: 580px; height: 580px; right: -100px; bottom: -160px; background: #a855f7; }
+  #orb-c { width: 420px; height: 420px; left: 780px; top: 340px; background: #f43f5e; opacity: 0.25; }
+
+  #ck-canvas {
+    position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+    z-index: 2;
+  }
+
+  .scene {
+    position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+    z-index: 5; opacity: 0;
+  }
+
+  .top-bar {
+    position: absolute; left: 88px; top: 58px; right: 88px;
+    display: flex; justify-content: space-between; align-items: center;
+    z-index: 10;
+  }
+  .brand-pill {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 24px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    backdrop-filter: blur(16px);
+    font-size: 22px; font-weight: 700; letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #38bdf8; }
+  .tag-pill {
+    padding: 10px 22px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #7dd3fc; font-size: 20px; font-weight: 600;
+    letter-spacing: 0.06em; white-space: nowrap;
+  }
+
+  /* Scene 1 — Intro */
+  #s1-eyebrow {
+    position: absolute; left: 108px; top: 280px;
+    font-size: 26px; font-weight: 700; letter-spacing: 0.22em;
+    color: #38bdf8; text-transform: uppercase;
+  }
+  #s1-title {
+    position: absolute; left: 104px; top: 332px; width: 1040px;
+    font-size: 132px; font-weight: 800; line-height: 0.98;
+    letter-spacing: -0.04em; color: #ffffff;
+  }
+  #s1-sub {
+    position: absolute; left: 108px; top: 632px; width: 820px;
+    font-size: 34px; font-weight: 400; line-height: 1.42;
+    color: #cbd5e1;
+  }
+  .chips {
+    position: absolute; left: 108px; top: 828px;
+    display: flex; gap: 18px;
+  }
+  .chip {
+    padding: 14px 26px; border-radius: 16px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    font-size: 24px; font-weight: 600; color: #e2e8f0;
+    white-space: nowrap;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Scene 2 — Live Vector & Specs */
+  #s2-head {
+    position: absolute; left: 108px; top: 170px;
+    font-size: 74px; font-weight: 800; letter-spacing: -0.03em;
+    color: #ffffff;
+  }
+  #s2-sub {
+    position: absolute; left: 108px; top: 266px;
+    font-size: 30px; color: #94a3b8;
+  }
+  .cards-col {
+    position: absolute; left: 108px; top: 356px; width: 690px;
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  .spec-card {
+    padding: 28px 34px; border-radius: 26px;
+    background: rgba(15, 23, 42, 0.76);
+    border: 1px solid rgba(148, 163, 184, 0.26);
+    backdrop-filter: blur(20px);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .spec-k { font-size: 24px; font-weight: 600; color: #94a3b8; letter-spacing: 0.04em; text-transform: uppercase; }
+  .spec-v { font-size: 46px; font-weight: 800; color: #ffffff; letter-spacing: -0.02em; }
+  .c-sky { color: #38bdf8; }
+  .c-pink { color: #f472b6; }
+  .c-mint { color: #34d399; }
+  .c-amber { color: #fbbf24; }
+
+  #s2-caption {
+    position: absolute; left: 930px; top: 830px; width: 880px;
+    text-align: center; font-size: 26px; font-weight: 600;
+    color: #cbd5e1; letter-spacing: 0.04em;
+  }
+
+  /* Scene 3 — Outro */
+  #s3-card {
+    position: absolute; left: 310px; top: 230px; width: 1300px; height: 610px;
+    border-radius: 40px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    backdrop-filter: blur(24px);
+    box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6);
+  }
+  #s3-eyebrow {
+    position: absolute; left: 0; top: 104px; width: 1300px;
+    text-align: center; font-size: 24px; font-weight: 700;
+    letter-spacing: 0.24em; color: #f472b6; text-transform: uppercase;
+  }
+  #s3-title {
+    position: absolute; left: 0; top: 162px; width: 1300px;
+    text-align: center; font-size: 104px; font-weight: 800;
+    line-height: 1.08; letter-spacing: -0.04em; color: #ffffff;
+  }
+  #s3-cmd {
+    position: absolute; left: 190px; top: 432px; width: 920px;
+    padding: 24px 36px; border-radius: 20px;
+    background: rgba(2, 6, 23, 0.9);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    text-align: center; font-family: monospace;
+    font-size: 28px; color: #7dd3fc; white-space: nowrap;
+  }
+  #s3-foot {
+    position: absolute; left: 0; top: 534px; width: 1300px;
+    text-align: center; font-size: 22px; color: #94a3b8;
+    letter-spacing: 0.08em;
+  }
+
+  /* Progress bar */
+  #prog-track {
+    position: absolute; left: 88px; right: 88px; bottom: 48px; height: 6px;
+    border-radius: 99px; background: rgba(148, 163, 184, 0.2); z-index: 12;
+  }
+  #prog-fill {
+    position: absolute; left: 0; top: 0; height: 6px; width: 0px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #38bdf8, #a855f7, #f43f5e);
+  }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="skia-showcase" data-width="1920" data-height="1080" data-fps="60" data-duration="12">
+  <div id="orb-a" class="orb"></div>
+  <div id="orb-b" class="orb"></div>
+  <div id="orb-c" class="orb"></div>
+
+  <canvas id="ck-canvas" width="1920" height="1080"></canvas>
+
+  <div class="top-bar">
+    <div class="brand-pill"><span class="dot"></span><span>ARCAMOTION × SKIA</span></div>
+    <div class="tag-pill" id="mode-tag">SKIA m144 · CANVASKIT SHIM</div>
+  </div>
+
+  <!-- Scene 1 -->
+  <div class="scene" id="scene-1">
+    <div id="s1-eyebrow">OPTIONAL DLOPEN BACKEND</div>
+    <div id="s1-title">Built with<br>Skia m144.</div>
+    <div id="s1-sub">Browser-grade vector paths, dashed strokes, conic shaders &amp; Ganesh GPU — loaded dynamically on top of a 486 KB core.</div>
+    <div class="chips">
+      <div class="chip">CanvasKit API</div>
+      <div class="chip">CPU Raster</div>
+      <div class="chip">Ganesh Metal GPU</div>
+    </div>
+  </div>
+
+  <!-- Scene 2 -->
+  <div class="scene" id="scene-2">
+    <div id="s2-head">Live Vector Engine</div>
+    <div id="s2-sub">Rendered via window.CanvasKit + Skia ABI v1</div>
+    <div class="cards-col">
+      <div class="spec-card" id="c1"><span class="spec-k">Default Core</span><span class="spec-v c-sky">486 KB</span></div>
+      <div class="spec-card" id="c2"><span class="spec-k">Skia Plugin</span><span class="spec-v c-pink">5.3 MB</span></div>
+      <div class="spec-card" id="c3"><span class="spec-k">GPU Backend</span><span class="spec-v c-mint">Metal / GLES3</span></div>
+      <div class="spec-card" id="c4"><span class="spec-k">Frame Rate</span><span class="spec-v c-amber">60 FPS HD</span></div>
+    </div>
+    <div id="s2-caption">Sweep Gradient · Dashed Strokes · Harmonic Ribbon · SVG Paths</div>
+  </div>
+
+  <!-- Scene 3 -->
+  <div class="scene" id="scene-3">
+    <div id="s3-card">
+      <div id="s3-eyebrow">ZERO BLOAT · FULL POWER</div>
+      <div id="s3-title">Native speed.<br>Skia precision.</div>
+      <div id="s3-cmd">arcamotion render scene.html --raster skia-gpu</div>
+      <div id="s3-foot">ARCA 0.2.0  ·  ARCAMOTION 0.3.0  ·  SKIA m144</div>
+    </div>
+  </div>
+
+  <div id="prog-track"><div id="prog-fill"></div></div>
+
+  <!-- Procedural 48kHz stereo SFX -->
+  <audio src="sfx:pad" data-start="0" data-duration="12" data-volume="0.18"></audio>
+  <audio src="sfx:impact" data-start="0.05" data-duration="1.1" data-volume="0.55"></audio>
+  <audio src="sfx:whoosh" data-start="3.75" data-duration="0.7" data-volume="0.5"></audio>
+  <audio src="sfx:pop" data-start="4.35" data-duration="0.25" data-volume="0.38"></audio>
+  <audio src="sfx:pop" data-start="4.6" data-duration="0.25" data-volume="0.38"></audio>
+  <audio src="sfx:pop" data-start="4.85" data-duration="0.25" data-volume="0.38"></audio>
+  <audio src="sfx:pop" data-start="5.1" data-duration="0.25" data-volume="0.38"></audio>
+  <audio src="sfx:riser" data-start="6.7" data-duration="1.3" data-volume="0.35"></audio>
+  <audio src="sfx:whoosh" data-start="7.8" data-duration="0.7" data-volume="0.5"></audio>
+  <audio src="sfx:chime" data-start="8.15" data-duration="2.2" data-volume="0.45"></audio>
+</div>
+
+<script>
+(function() {
+  const ck = window.CanvasKit;
+  const surface = ck.MakeSWCanvasSurface("ck-canvas");
+  const canvas = surface.getCanvas();
+
+  const s1 = document.getElementById("scene-1");
+  const s2 = document.getElementById("scene-2");
+  const s3 = document.getElementById("scene-3");
+  const orbA = document.getElementById("orb-a");
+  const orbB = document.getElementById("orb-b");
+  const orbC = document.getElementById("orb-c");
+  const prog = document.getElementById("prog-fill");
+  const s1Title = document.getElementById("s1-title");
+  const s1Sub = document.getElementById("s1-sub");
+  const s3Card = document.getElementById("s3-card");
+  const cards = [
+    document.getElementById("c1"),
+    document.getElementById("c2"),
+    document.getElementById("c3"),
+    document.getElementById("c4")
+  ];
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function easeOutCubic(t) { t = clamp(t, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function sceneAlpha(t, a, b) {
+    const fadeIn = easeOutCubic((t - a) / 0.45);
+    const fadeOut = 1 - easeOutCubic((t - (b - 0.45)) / 0.45);
+    return clamp(Math.min(fadeIn, fadeOut), 0, 1);
+  }
+
+  function makeStarPath(cx, cy, outerR, innerR, pts, rot) {
+    const p = ck.MakePath();
+    for (let i = 0; i < pts * 2; i++) {
+      const ang = rot + (i * Math.PI) / pts;
+      const r = (i % 2 === 0) ? outerR : innerR;
+      const x = cx + Math.cos(ang) * r;
+      const y = cy + Math.sin(ang) * r;
+      if (i === 0) p.moveTo(x, y);
+      else p.lineTo(x, y);
+    }
+    p.close();
+    return p;
+  }
+
+  function drawOrbitalRig(cx, cy, scale, t, alpha) {
+    canvas.save();
+    canvas.translate(cx, cy);
+    canvas.scale(scale, scale);
+
+    // Conic / sweep gradient glowing disc
+    const sweep = ck.Shader.MakeSweepGradient(
+      0, 0,
+      [ck.Color(56, 189, 248, 1), ck.Color(168, 85, 247, 1), ck.Color(244, 63, 94, 1), ck.Color(56, 189, 248, 1)],
+      [0, 0.35, 0.72, 1],
+      0, null, t * 72
+    );
+    const pSweep = ck.MakePaint();
+    pSweep.setShader(sweep);
+    pSweep.setAlphaf(0.92 * alpha);
+    canvas.drawCircle(0, 0, 205, pSweep);
+
+    // Dark inner ring cutout look
+    const pCore = ck.MakePaint();
+    pCore.setColor(ck.Color(7, 11, 20, 0.94));
+    pCore.setAlphaf(alpha);
+    canvas.drawCircle(0, 0, 145, pCore);
+
+    // Dashed orbital rings
+    const ringColors = [
+      [56, 189, 248, 0.9],
+      [192, 132, 252, 0.85],
+      [251, 113, 133, 0.85]
+    ];
+    const radii = [250, 305, 360];
+    const dashes = [[28, 16], [10, 14], [48, 22]];
+    const speeds = [0.65, -0.45, 0.3];
+    for (let i = 0; i < 3; i++) {
+      canvas.save();
+      canvas.rotate((t * speeds[i] * 180) / Math.PI);
+      const pr = ck.MakePaint();
+      pr.setStyle(ck.PaintStyle.Stroke);
+      pr.setStrokeWidth(i === 0 ? 6 : 4);
+      pr.setStrokeCap(ck.StrokeCap.Round);
+      pr.setPathEffect(ck.PathEffect.MakeDash(dashes[i], 0));
+      pr.setColor(ck.Color(ringColors[i][0], ringColors[i][1], ringColors[i][2], ringColors[i][3]));
+      pr.setAlphaf(alpha);
+      canvas.drawCircle(0, 0, radii[i], pr);
+      canvas.restore();
+    }
+
+    // Revolving geometric nodes on orbits
+    for (let k = 0; k < 6; k++) {
+      const ang = t * (k % 2 === 0 ? 0.9 : -0.7) + k * 1.047;
+      const r = radii[k % 3];
+      const nx = Math.cos(ang) * r;
+      const ny = Math.sin(ang) * r;
+      const pn = ck.MakePaint();
+      pn.setColor(k % 2 === 0 ? ck.Color(56, 189, 248, 1) : ck.Color(244, 114, 182, 1));
+      pn.setAlphaf(alpha);
+      canvas.drawCircle(nx, ny, k % 2 === 0 ? 11 : 8, pn);
+    }
+
+    // Center rotating geometric star (CanvasKit Path)
+    const star = makeStarPath(0, 0, 108, 46, 6, t * 0.85);
+    const pStarFill = ck.MakePaint();
+    pStarFill.setColor(ck.Color(56, 189, 248, 0.24));
+    pStarFill.setAlphaf(alpha);
+    canvas.drawPath(star, pStarFill);
+
+    const pStarStroke = ck.MakePaint();
+    pStarStroke.setStyle(ck.PaintStyle.Stroke);
+    pStarStroke.setStrokeWidth(5);
+    pStarStroke.setStrokeJoin(ck.StrokeJoin.Round);
+    pStarStroke.setColor(ck.Color(125, 211, 252, 1));
+    pStarStroke.setAlphaf(alpha);
+    canvas.drawPath(star, pStarStroke);
+
+    // Secondary counter-rotating dashed star
+    const star2 = makeStarPath(0, 0, 74, 34, 4, -t * 1.3);
+    const pStar2 = ck.MakePaint();
+    pStar2.setStyle(ck.PaintStyle.Stroke);
+    pStar2.setStrokeWidth(4);
+    pStar2.setStrokeCap(ck.StrokeCap.Round);
+    pStar2.setPathEffect(ck.PathEffect.MakeDash([12, 8], 0));
+    pStar2.setColor(ck.Color(244, 114, 182, 1));
+    pStar2.setAlphaf(alpha);
+    canvas.drawPath(star2, pStar2);
+
+    canvas.restore();
+  }
+
+  function drawRibbonWaves(t, alpha) {
+    for (let w = 0; w < 3; w++) {
+      const path = ck.MakePath();
+      const baseY = 560 + (w - 1) * 68;
+      const amp = 46 + w * 14;
+      const freq = 0.0085 + w * 0.002;
+      for (let x = 900; x <= 1810; x += 26) {
+        const y = baseY + Math.sin(x * freq + t * (2.6 + w * 0.6)) * amp
+                        + Math.cos(x * 0.015 - t * 1.8 + w) * 20;
+        if (x === 900) path.moveTo(x, y);
+        else path.lineTo(x, y);
+      }
+      const p = ck.MakePaint();
+      p.setStyle(ck.PaintStyle.Stroke);
+      p.setStrokeWidth(w === 1 ? 8 : 5);
+      p.setStrokeCap(ck.StrokeCap.Round);
+      p.setStrokeJoin(ck.StrokeJoin.Round);
+      if (w === 0) {
+        p.setColor(ck.Color(56, 189, 248, 0.9));
+        p.setPathEffect(ck.PathEffect.MakeDash([24, 10], 0));
+      } else if (w === 1) {
+        p.setColor(ck.Color(192, 132, 252, 0.95));
+      } else {
+        p.setColor(ck.Color(244, 114, 182, 0.9));
+      }
+      p.setAlphaf(alpha);
+      canvas.drawPath(path, p);
+    }
+  }
+
+  window.__arca_on_seek = function(t) {
+    // Animate ambient background orbs
+    orbA.style.transform = `translate(${Math.sin(t * 0.6) * 55}px, ${Math.cos(t * 0.5) * 40}px)`;
+    orbB.style.transform = `translate(${Math.cos(t * 0.55) * -50}px, ${Math.sin(t * 0.45) * -45}px)`;
+    orbC.style.transform = `translate(${Math.sin(t * 0.8) * 60}px, ${Math.sin(t * 0.7) * 35}px)`;
+    prog.style.width = `${Math.round((clamp(t / 12, 0, 1)) * 1744)}px`;
+
+    // Clear canvas layer (transparent over orbs)
+    canvas.clear(ck.Color4f(0, 0, 0, 0));
+
+    // Scene alphas
+    const a1 = sceneAlpha(t, 0.0, 4.0);
+    const a2 = sceneAlpha(t, 3.85, 8.15);
+    const a3 = easeOutCubic((t - 7.95) / 0.55);
+
+    s1.style.opacity = a1;
+    s2.style.opacity = a2;
+    s3.style.opacity = a3;
+
+    // Scene 1 motion
+    const p1 = easeOutCubic(t / 0.75);
+    s1Title.style.transform = `translateY(${(1 - p1) * 44}px)`;
+    const p1s = easeOutCubic((t - 0.15) / 0.75);
+    s1Sub.style.transform = `translateY(${(1 - p1s) * 34}px)`;
+
+    if (a1 > 0.01) {
+      drawOrbitalRig(1420, 540, 0.86 + 0.12 * easeOutCubic(t / 1.0), t, a1);
+    }
+
+    // Scene 2 motion
+    for (let i = 0; i < cards.length; i++) {
+      const cp = easeOutCubic((t - (4.05 + i * 0.18)) / 0.55);
+      cards[i].style.opacity = clamp(cp, 0, 1);
+      cards[i].style.transform = `translateX(${(1 - cp) * -60}px)`;
+    }
+    if (a2 > 0.01) {
+      drawOrbitalRig(1365, 480, 0.68, t * 1.15, a2 * 0.92);
+      drawRibbonWaves(t, a2);
+    }
+
+    // Scene 3 motion
+    const p3 = easeOutCubic((t - 8.0) / 0.65);
+    s3Card.style.transform = `scale(${0.92 + 0.08 * p3}) translateY(${(1 - p3) * 36}px)`;
+    if (a3 > 0.01) {
+      drawOrbitalRig(960, 540, 1.18, t * 0.6, a3 * 0.24);
+    }
+
+    surface.flush();
+  };
+
+  window.__arca_on_seek(0);
+})();
+</script>
+</body>
+</html>

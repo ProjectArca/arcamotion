@@ -72,23 +72,23 @@ done
 CXX="${CXX:-clang++}"
 if [[ "${OS}" == "Darwin" ]]; then
   echo "[skia-backend] Compiling ${DIST_DIR}/${OUT_LIB} (CPU + Ganesh Metal)..."
-  "${CXX}" -std=c++17 -O3 -fPIC -shared -x objective-c++ -fobjc-arc \
+  "${CXX}" -std=c++17 -O3 -fPIC -shared -fobjc-arc \
     -DSK_GANESH -DSK_METAL -DSK_ENABLE_PARAGRAPH \
     -I"${SKIA_DIR}" \
     -I"${SCRIPT_DIR}/.." \
-    "${SCRIPT_DIR}/arca_skia_shim.cpp" \
+    -x objective-c++ "${SCRIPT_DIR}/arca_skia_shim.cpp" -x none \
     "${EXTRA_LIBS[@]}" "${LIBSKIA}" \
     -framework Metal -framework Foundation -framework CoreGraphics \
-    -framework CoreText -framework CoreFoundation -framework QuartzCore \
+    -framework CoreText -framework CoreFoundation -framework QuartzCore -framework ApplicationServices \
     -install_name "@rpath/${OUT_LIB}" \
     -o "${DIST_DIR}/${OUT_LIB}"
 else
   echo "[skia-backend] Compiling ${DIST_DIR}/${OUT_LIB} (CPU + Ganesh EGL/GLESv3)..."
-  "${CXX}" -std=c++17 -O3 -fPIC -shared -x c++ \
+  "${CXX}" -std=c++17 -O3 -fPIC -shared \
     -DSK_GANESH -DSK_GL -DSK_ENABLE_PARAGRAPH \
     -I"${SKIA_DIR}" \
     -I"${SCRIPT_DIR}/.." \
-    "${SCRIPT_DIR}/arca_skia_shim.cpp" \
+    -x c++ "${SCRIPT_DIR}/arca_skia_shim.cpp" -x none \
     -Wl,--start-group "${EXTRA_LIBS[@]}" "${LIBSKIA}" -Wl,--end-group \
     -lfontconfig -lfreetype -lEGL -lGLESv2 -lpthread -ldl -lm \
     -Wl,-rpath,'$ORIGIN' \
