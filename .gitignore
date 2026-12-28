@@ -11,6 +11,7 @@ target/
 !bench/benchmark-overview.png
 *.ppm
 *.wav
+!examples/audio-sfx/*.wav
 bench/out/
 bench/hf-runner/
 bench/fframes-bench/
