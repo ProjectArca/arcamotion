@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Example — Exact Data Charts &amp; Candlesticks</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0a0d14; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; padding: 72px 96px; }
+  .header { display: flex; justify-content: space-between; align-items: flex-end; }
+  .kicker { font: 700 20px/1 monospace; letter-spacing: 0.18em; color: #38bdf8; }
+  .title { font-size: 56px; font-weight: 900; letter-spacing: -0.03em; margin-top: 10px; }
+  .ticker {
+    padding: 16px 28px; border-radius: 16px; background: #111827;
+    border: 1.5px solid rgba(52, 211, 153, 0.4); text-align: right;
+  }
+  .price { font: 900 44px/1 monospace; color: #34d399; }
+  .delta { font: 700 18px/1 monospace; color: #94a3b8; margin-top: 6px; }
+  .panels { display: flex; gap: 36px; margin-top: 40px; }
+  .panel {
+    flex: 1; padding: 30px; border-radius: 22px;
+    background: #111622; border: 1.5px solid rgba(148,163,184,0.2);
+  }
+  .panel-title { font: 700 22px/1 system-ui, sans-serif; color: #cbd5e1; margin-bottom: 20px; }
+  .source { position: absolute; left: 96px; bottom: 44px; font: 600 18px/1 monospace; color: #64748b; }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="data-charts" data-width="1920" data-height="1080" data-fps="60" data-duration="6">
+  <audio src="sfx:pop" data-start="0.5" data-duration="0.22" data-volume="0.35"></audio>
+  <audio src="sfx:shimmer" data-start="2.4" data-duration="1.2" data-volume="0.35" data-fx="reverb=0.35"></audio>
+
+  <div class="header">
+    <div>
+      <div class="kicker">SKILL · ARCA-DATA-CHARTS · PARAMETRIC --VARIABLES</div>
+      <div class="title" id="chart-title">Q4 Throughput &amp; OHLC Market Feed</div>
+    </div>
+    <div class="ticker">
+      <div class="price" id="live-price">$100.00</div>
+      <div class="delta" id="live-delta">+0.0% SESSION</div>
+    </div>
+  </div>
+
+  <div class="panels">
+    <div class="panel">
+      <div class="panel-title">Quarterly Revenue ($M) — Exact SVG Scale</div>
+      <svg id="bar-svg" width="780" height="600" viewBox="0 0 780 600"></svg>
+    </div>
+    <div class="panel">
+      <div class="panel-title">OHLC Candlestick + SMA — Canvas 2D</div>
+      <canvas id="candle-cv" width="780" height="600"></canvas>
+    </div>
+  </div>
+  <div class="source">OVERRIDE VIA: arcamotion render examples/data-charts/index.html --variables '{"title":"2026 Growth","bars":[28,44,63,89,112,148]}'</div>
+</div>
+<script>
+  const V = Object.assign({
+    title: "Q4 Throughput & OHLC Market Feed",
+    bars: [24, 38, 52, 71, 94, 128],
+    labels: ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"]
+  }, window.__variables || {});
+  document.getElementById('chart-title').textContent = V.title;
+
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const easeOutExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+
+  // Build SVG bars once
+  const svg = document.getElementById('bar-svg');
+  const maxBar = Math.max(...V.bars) * 1.15;
+  const baseY = 530, topY = 50, chartH = baseY - topY;
+  const barEls = [];
+  const valEls = [];
+  // Gridlines
+  for (let g = 0; g <= 4; g++) {
+    const gy = baseY - (g / 4) * chartH;
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    ln.setAttribute('x1', '24'); ln.setAttribute('x2', '756');
+    ln.setAttribute('y1', gy.toFixed(1)); ln.setAttribute('y2', gy.toFixed(1));
+    ln.setAttribute('stroke', 'rgba(148,163,184,0.16)'); ln.setAttribute('stroke-width', '1.5');
+    svg.appendChild(ln);
+  }
+  V.bars.forEach((v, i) => {
+    const bw = 76, gap = 42, x = 52 + i * (bw + gap);
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('x', String(x)); r.setAttribute('width', String(bw));
+    r.setAttribute('rx', '10'); r.setAttribute('fill', i === V.bars.length - 1 ? '#38bdf8' : '#334155');
+    svg.appendChild(r); barEls.push(r);
+
+    const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    txt.setAttribute('x', String(x + bw / 2)); txt.setAttribute('text-anchor', 'middle');
+    txt.setAttribute('fill', '#f8fafc'); txt.setAttribute('font-size', '22'); txt.setAttribute('font-weight', '800');
+    svg.appendChild(txt); valEls.push(txt);
+
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    lbl.setAttribute('x', String(x + bw / 2)); lbl.setAttribute('y', '570'); lbl.setAttribute('text-anchor', 'middle');
+    lbl.setAttribute('fill', '#94a3b8'); lbl.setAttribute('font-size', '22'); lbl.textContent = V.labels[i] || '';
+    svg.appendChild(lbl);
+  });
+
+  // Deterministic OHLC candles
+  const candles = [
+    [100,106,97,104], [104,110,101,108], [108,112,102,103], [103,109,100,107],
+    [107,118,106,116], [116,121,111,113], [113,124,112,122], [122,129,119,127],
+    [127,131,121,123], [123,136,122,134], [134,142,130,140], [140,149,137,147]
+  ];
+  const cv = document.getElementById('candle-cv');
+  const ctx = cv.getContext('2d');
+  const priceEl = document.getElementById('live-price');
+  const deltaEl = document.getElementById('live-delta');
+
+  window.film = {
+    duration: 6,
+    seek(t) {
+      V.bars.forEach((v, i) => {
+        const p = easeOutExpo(clamp((t - (0.2 + i * 0.14)) / 0.85));
+        const h = (v / maxBar) * chartH * p;
+        const y = baseY - h;
+        barEls[i].setAttribute('y', y.toFixed(1));
+        barEls[i].setAttribute('height', Math.max(2, h).toFixed(1));
+        valEls[i].setAttribute('y', (y - 12).toFixed(1));
+        valEls[i].textContent = '$' + Math.round(v * p) + 'M';
+      });
+
+      // Draw OHLC candlestick chart on Canvas 2D
+      ctx.clearRect(0, 0, 780, 600);
+      const sy = v => 530 - ((v - 90) / 65) * 470;
+      ctx.strokeStyle = 'rgba(148,163,184,0.16)'; ctx.lineWidth = 1.5;
+      for (let g = 0; g <= 4; g++) {
+        const gy = 60 + g * 117.5;
+        ctx.beginPath(); ctx.moveTo(20, gy); ctx.lineTo(760, gy); ctx.stroke();
+      }
+      const prog = clamp((t - 0.25) / 3.4);
+      const exactCount = prog * candles.length;
+      const shown = Math.min(candles.length, Math.ceil(exactCount));
+      let curClose = 100;
+
+      for (let i = 0; i < shown; i++) {
+        const [o, h, l, c] = candles[i];
+        const frac = i < shown - 1 ? 1 : clamp(exactCount - i);
+        const cCur = o + (c - o) * frac;
+        const hCur = Math.max(o, cCur, o + (h - o) * frac);
+        const lCur = Math.min(o, cCur, o + (l - o) * frac);
+        curClose = cCur;
+        const cx = 56 + i * 60;
+        const bull = cCur >= o;
+        ctx.strokeStyle = bull ? '#10b981' : '#ef4444';
+        ctx.fillStyle = bull ? '#10b981' : '#ef4444';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(cx, sy(hCur)); ctx.lineTo(cx, sy(lCur)); ctx.stroke();
+        const top = sy(Math.max(o, cCur)), bot = sy(Math.min(o, cCur));
+        ctx.fillRect(cx - 14, top, 28, Math.max(4, bot - top));
+      }
+      // Trend line overlay
+      if (shown > 1) {
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i < shown; i++) {
+          const cx = 56 + i * 60;
+          const cy = sy(candles[i][3]);
+          if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+        }
+        ctx.stroke();
+      }
+      priceEl.textContent = '$' + curClose.toFixed(2);
+      const pct = ((curClose - 100) / 100) * 100;
+      deltaEl.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% SESSION';
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>

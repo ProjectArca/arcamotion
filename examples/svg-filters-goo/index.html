@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Example — Native SVG Filter DAGs (Goo, RGB Split, Bloom)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #07080e; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; padding: 72px 96px; }
+  .kicker { font: 700 22px/1 monospace; letter-spacing: 0.2em; color: #38bdf8; }
+  .title { font-size: 60px; font-weight: 900; letter-spacing: -0.03em; margin-top: 10px; }
+  .row { display: flex; gap: 36px; margin-top: 44px; }
+  .box {
+    flex: 1; height: 700px; border-radius: 26px; padding: 28px;
+    background: #101421; border: 1.5px solid rgba(148,163,184,0.2);
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  }
+  .lbl { font: 700 22px/1 monospace; color: #94a3b8; letter-spacing: 0.1em; }
+  .rgb-word { font-size: 98px; font-weight: 900; letter-spacing: -0.04em; color: #f8fafc; }
+  .neon-word { font-size: 94px; font-weight: 900; letter-spacing: -0.03em; color: #38bdf8; }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="svg-filters-goo" data-width="1920" data-height="1080" data-fps="60" data-duration="5">
+  <svg width="0" height="0" style="position:absolute">
+    <!-- 1. Liquid Metaball Goo -->
+    <filter id="goo" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="14" result="blur"/>
+      <feColorMatrix in="blur" mode="matrix"
+        values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="goo"/>
+      <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+    </filter>
+    <!-- 2. Animated Chromatic RGB Split -->
+    <filter id="rgb-split" x="-15%" y="-15%" width="130%" height="130%">
+      <feColorMatrix in="SourceGraphic" type="matrix"
+        values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>
+      <feColorMatrix in="SourceGraphic" type="matrix"
+        values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>
+      <feColorMatrix in="SourceGraphic" type="matrix"
+        values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/>
+      <feOffset id="off-r" in="r" dx="-8" dy="0" result="r2"/>
+      <feOffset id="off-b" in="b" dx="8" dy="0" result="b2"/>
+      <feBlend in="r2" in2="g" mode="screen" result="rg"/>
+      <feBlend in="rg" in2="b2" mode="screen"/>
+    </filter>
+    <!-- 3. Double-Stage Neon Bloom -->
+    <filter id="neon-bloom" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b1"/>
+      <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="b2"/>
+      <feMerge>
+        <feMergeNode in="b2"/>
+        <feMergeNode in="b1"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </svg>
+  <audio src="sfx:whoosh" data-start="0.4" data-duration="0.7" data-volume="0.45"></audio>
+  <audio src="sfx:glitch" data-start="2.0" data-duration="0.25" data-volume="0.45" data-fx="bitcrush=6"></audio>
+  <audio src="sfx:shimmer" data-start="3.0" data-duration="1.5" data-volume="0.4" data-fx="reverb=0.4"></audio>
+
+  <div class="kicker">SKILL · ARCA-SVG-FILTERS · NATIVE C FILTER DAG</div>
+  <div class="title">Liquid Metaballs, Chromatic Split &amp; Neon Bloom</div>
+
+  <div class="row">
+    <div class="box">
+      <div class="lbl">01 · GOOEY METABALLS</div>
+      <svg width="480" height="480" viewBox="0 0 480 480">
+        <g filter="url(#goo)">
+          <circle id="g1" cx="240" cy="240" r="68" fill="#38bdf8"/>
+          <circle id="g2" cx="240" cy="240" r="54" fill="#22d3ee"/>
+          <circle id="g3" cx="240" cy="240" r="46" fill="#818cf8"/>
+        </g>
+      </svg>
+      <div class="lbl">feGaussianBlur + feColorMatrix</div>
+    </div>
+
+    <div class="box">
+      <div class="lbl">02 · CHROMATIC RGB SPLIT</div>
+      <div class="rgb-word" style="filter:url(#rgb-split)">SIGNAL</div>
+      <div class="lbl">feColorMatrix + feOffset + feBlend</div>
+    </div>
+
+    <div class="box">
+      <div class="lbl">03 · DOUBLE NEON BLOOM</div>
+      <div class="neon-word" id="neon-el" style="filter:url(#neon-bloom)">ARCA</div>
+      <div class="lbl">feGaussianBlur x2 + feMerge</div>
+    </div>
+  </div>
+</div>
+<script>
+  const g1 = document.getElementById('g1'), g2 = document.getElementById('g2'), g3 = document.getElementById('g3');
+  const offR = document.getElementById('off-r'), offB = document.getElementById('off-b');
+  const neonEl = document.getElementById('neon-el');
+
+  window.film = {
+    duration: 5,
+    seek(t) {
+      const a = t * 2.1;
+      const spread = 84 * Math.sin(t * 1.45);
+      g1.setAttribute('cx', (240 + Math.cos(a) * spread).toFixed(1));
+      g1.setAttribute('cy', (240 + Math.sin(a) * spread * 0.65).toFixed(1));
+      g2.setAttribute('cx', (240 - Math.cos(a) * spread).toFixed(1));
+      g2.setAttribute('cy', (240 - Math.sin(a) * spread * 0.65).toFixed(1));
+      g3.setAttribute('cx', (240 + Math.sin(a * 1.3) * 62).toFixed(1));
+      g3.setAttribute('cy', (240 - Math.cos(a * 1.3) * 62).toFixed(1));
+
+      const pulse = Math.abs(Math.sin(t * 2.6)) * 12;
+      offR.setAttribute('dx', (-pulse).toFixed(1));
+      offB.setAttribute('dx', pulse.toFixed(1));
+
+      const sc = 0.96 + 0.06 * Math.sin(t * 3.0);
+      neonEl.style.transform = `scale(${sc.toFixed(4)})`;
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>

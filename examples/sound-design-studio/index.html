@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Example — Procedural SFX &amp; DSP Sound Design Studio</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #07090f; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; padding: 72px 96px; }
+  .kicker { font: 700 22px/1 monospace; letter-spacing: 0.2em; color: #38bdf8; }
+  .title { font-size: 58px; font-weight: 900; letter-spacing: -0.03em; margin-top: 10px; }
+  .eq {
+    margin-top: 56px; height: 340px; padding: 36px; border-radius: 24px;
+    background: #101522; border: 1.5px solid rgba(148,163,184,0.2);
+    display: flex; align-items: flex-end; gap: 14px;
+  }
+  .eq-bar { flex: 1; border-radius: 8px; background: linear-gradient(180deg, #38bdf8 0%, #6366f1 100%); }
+  .cues { display: flex; gap: 18px; margin-top: 40px; }
+  .cue {
+    flex: 1; padding: 24px 20px; border-radius: 18px;
+    background: #101522; border: 1.5px solid rgba(148,163,184,0.18);
+  }
+  .cue-t { font: 700 18px/1 monospace; color: #94a3b8; }
+  .cue-name { font-size: 26px; font-weight: 800; margin-top: 10px; color: #f8fafc; }
+  .cue-fx { font: 600 15px/1.3 monospace; color: #38bdf8; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="sound-design-studio" data-width="1920" data-height="1080" data-fps="60" data-duration="8">
+  <!-- 4-Layer Procedural SFX + Native DSP Chain (48kHz stereo, zero external WAV files) -->
+  <audio src="sfx:pad" data-start="0.0" data-duration="8.0" data-volume="0.22" data-fade-in="0.6" data-fade-out="1.2" data-fx="lowpass=1800;reverb=0.4"></audio>
+  <audio src="sfx:whoosh" data-start="0.30" data-duration="0.65" data-volume="0.50" data-fx="highpass=120;reverb=0.3"></audio>
+  <audio src="sfx:pop" data-start="1.80" data-duration="0.25" data-volume="0.45"></audio>
+  <audio src="sfx:click" data-start="2.40" data-duration="0.16" data-volume="0.40"></audio>
+  <audio src="sfx:glitch" data-start="3.20" data-duration="0.28" data-volume="0.45" data-fx="bitcrush=6"></audio>
+  <audio src="sfx:riser" data-start="4.00" data-duration="1.50" data-volume="0.48"></audio>
+  <audio src="sfx:impact" data-start="5.50" data-duration="0.90" data-volume="0.68" data-fx="compress;limit"></audio>
+  <audio src="sfx:subdrop" data-start="5.55" data-duration="1.40" data-volume="0.65"></audio>
+  <audio src="sfx:chime" data-start="5.80" data-duration="1.80" data-volume="0.42" data-fx="reverb=0.45"></audio>
+
+  <div class="kicker">SKILL · ARCA-SOUND-DESIGN · 48KHZ PROCEDURAL SFX + DSP CHAIN</div>
+  <div class="title">Zero-Asset Cue-Synced Sound Pass</div>
+
+  <div class="eq" id="eq"></div>
+
+  <div class="cues">
+    <div class="cue" id="q0"><div class="cue-t">0.30 s</div><div class="cue-name">sfx:whoosh</div><div class="cue-fx">highpass=120;reverb=0.3</div></div>
+    <div class="cue" id="q1"><div class="cue-t">1.80 s</div><div class="cue-name">sfx:pop + click</div><div class="cue-fx">micro-foley (-16 dBFS)</div></div>
+    <div class="cue" id="q2"><div class="cue-t">3.20 s</div><div class="cue-name">sfx:glitch</div><div class="cue-fx">bitcrush=6</div></div>
+    <div class="cue" id="q3"><div class="cue-t">4.00 s</div><div class="cue-name">sfx:riser</div><div class="cue-fx">1.50s build -&gt; 5.50s</div></div>
+    <div class="cue" id="q4"><div class="cue-t">5.50 s</div><div class="cue-name">impact + subdrop</div><div class="cue-fx">compress;limit + chime</div></div>
+  </div>
+</div>
+<script>
+  const eq = document.getElementById('eq');
+  const bars = [];
+  for (let i = 0; i < 32; i++) {
+    const b = document.createElement('div');
+    b.className = 'eq-bar';
+    b.style.height = '20px';
+    eq.appendChild(b);
+    bars.push(b);
+  }
+  const cueTimes = [0.30, 1.80, 3.20, 4.00, 5.50];
+  const cueEls = [0, 1, 2, 3, 4].map(i => document.getElementById('q' + i));
+
+  window.film = {
+    duration: 8,
+    seek(t) {
+      // Visual energy envelope synced to exact cue timestamps
+      let energy = 0.14;
+      energy += 0.55 * Math.exp(-Math.pow((t - 0.55) / 0.25, 2));
+      energy += 0.42 * Math.exp(-Math.pow((t - 1.85) / 0.12, 2));
+      energy += 0.38 * Math.exp(-Math.pow((t - 2.45) / 0.10, 2));
+      energy += 0.52 * Math.exp(-Math.pow((t - 3.30) / 0.14, 2));
+      if (t >= 4.0 && t < 5.5) energy += 0.48 * ((t - 4.0) / 1.5);
+      energy += 0.85 * Math.exp(-Math.pow((t - 5.55) / 0.35, 2));
+
+      bars.forEach((b, i) => {
+        const wave = 0.55 + 0.45 * Math.sin(t * 7.5 + i * 0.42);
+        const h = Math.min(265, Math.max(18, energy * wave * 280));
+        b.style.height = h.toFixed(1) + 'px';
+      });
+
+      cueEls.forEach((el, i) => {
+        const active = t >= cueTimes[i] && (i === 4 || t < cueTimes[i + 1]);
+        el.style.borderColor = active ? '#38bdf8' : 'rgba(148,163,184,0.18)';
+        el.style.background = active ? 'rgba(56,189,248,0.16)' : '#101522';
+      });
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>

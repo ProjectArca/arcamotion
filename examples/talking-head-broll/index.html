@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Example — Talking-Head B-Roll &amp; Behind-Subject Depth</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0d111a; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+  #stage {
+    position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    background: linear-gradient(135deg, #1b2438 0%, #0d111a 65%, #162032 100%);
+  }
+  /* Layer 2: Giant keyword BEHIND speaker silhouette */
+  #behind-word {
+    position: absolute; left: 0; right: 0; top: 190px; text-align: center;
+    font-size: 270px; font-weight: 900; letter-spacing: -0.04em; color: #38bdf8;
+    opacity: 0.92;
+  }
+  /* Layer 3: Simulated foreground speaker cutout (swap with <video src="speaker_fg.mov"> in production) */
+  #speaker-fg {
+    position: absolute; left: 50%; bottom: 0; width: 760px; height: 820px; margin-left: -380px;
+  }
+  /* Transcript-synced Side Floating B-Roll Card */
+  #side-card {
+    position: absolute; right: 86px; top: 130px; width: 520px; padding: 34px; border-radius: 24px;
+    background: rgba(11, 15, 25, 0.90); border: 1.5px solid rgba(56, 189, 248, 0.45);
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.55);
+  }
+  .sc-kicker { font: 700 18px/1 monospace; letter-spacing: 0.16em; color: #38bdf8; }
+  .sc-title { font-size: 38px; font-weight: 900; margin-top: 12px; }
+  .sc-list { margin-top: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .sc-item {
+    padding: 14px 18px; border-radius: 12px; background: rgba(255,255,255,0.06);
+    font-size: 22px; font-weight: 600; color: #e2e8f0;
+  }
+  /* Bottom transcript caption pill */
+  #caption {
+    position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%);
+    padding: 16px 32px; border-radius: 999px;
+    background: rgba(9, 13, 22, 0.90); border: 1px solid rgba(255,255,255,0.18);
+    font-size: 28px; font-weight: 700; color: #f8fafc; white-space: nowrap;
+  }
+  .hi { color: #facc15; }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="talking-head-broll" data-width="1920" data-height="1080" data-fps="60" data-duration="7">
+  <audio src="sfx:swoosh" data-start="0.35" data-duration="0.4" data-volume="0.32"></audio>
+  <audio src="sfx:pop" data-start="2.10" data-duration="0.2" data-volume="0.30"></audio>
+  <audio src="sfx:pop" data-start="3.00" data-duration="0.2" data-volume="0.30"></audio>
+  <audio src="sfx:pop" data-start="3.90" data-duration="0.2" data-volume="0.30"></audio>
+
+  <!-- Layer 1: Studio background glow -->
+  <div style="position:absolute;left:560px;top:160px;width:800px;height:800px;border-radius:999px;background:rgba(56,189,248,0.12);filter:blur(70px);"></div>
+
+  <!-- Layer 2: Typography BEHIND the foreground subject -->
+  <div id="behind-word">DEPTH</div>
+
+  <!-- Layer 3: Foreground subject cutout (replace SVG with alpha <video src="speaker_fg.mov"> from SAM 2) -->
+  <div id="speaker-fg">
+    <svg width="760" height="820" viewBox="0 0 760 820">
+      <defs>
+        <linearGradient id="suit" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1e293b"/>
+          <stop offset="100%" stop-color="#0f172a"/>
+        </linearGradient>
+      </defs>
+      <!-- Shoulders & torso -->
+      <path d="M 110 820 C 120 600, 210 510, 380 510 C 550 510, 640 600, 650 820 Z" fill="url(#suit)" stroke="#334155" stroke-width="3"/>
+      <!-- Neck & head silhouette -->
+      <rect x="332" y="420" width="96" height="110" rx="34" fill="#d6a582"/>
+      <ellipse cx="380" cy="300" rx="118" ry="142" fill="#e2b494"/>
+      <path d="M 264 265 C 266 140, 494 140, 496 265 C 460 212, 300 212, 264 265 Z" fill="#0f172a"/>
+      <!-- Lapel mic detail -->
+      <circle cx="436" cy="606" r="10" fill="#38bdf8"/>
+    </svg>
+  </div>
+
+  <!-- Side Floating B-Roll Checklist Card -->
+  <div id="side-card">
+    <div class="sc-kicker">SKILL · ARCA-TALKING-HEAD-BROLL</div>
+    <div class="sc-title">3-Layer Depth Sandwich</div>
+    <div class="sc-list">
+      <div class="sc-item" id="i0">01 · Background Plate (&lt;video&gt;)</div>
+      <div class="sc-item" id="i1">02 · Kinetic Text Behind Subject</div>
+      <div class="sc-item" id="i2">03 · SAM 2 Alpha Cutout Foreground</div>
+    </div>
+  </div>
+
+  <div id="caption">Replace SVG subject with <span class="hi">&lt;video src="speaker_fg.mov"&gt;</span> for instant SAM 2 compositing.</div>
+</div>
+<script>
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const easeOutQuart = x => 1 - Math.pow(1 - x, 4);
+  const behind = document.getElementById('behind-word');
+  const spk = document.getElementById('speaker-fg');
+  const card = document.getElementById('side-card');
+  const items = [0, 1, 2].map(i => document.getElementById('i' + i));
+
+  window.film = {
+    duration: 7,
+    seek(t) {
+      // Giant keyword rises behind subject shoulders
+      const bp = easeOutQuart(clamp((t - 0.25) / 0.85));
+      behind.style.transform = `translateY(${((1 - bp) * 240).toFixed(1)}px)`;
+      behind.style.opacity = String((bp * 0.92).toFixed(3));
+
+      // Speaker smoothly shifts left when side card enters at t=1.6s
+      const shift = easeOutQuart(clamp((t - 1.5) / 0.75));
+      spk.style.transform = `translateX(${(-210 * shift).toFixed(1)}px)`;
+      behind.style.left = (-210 * shift).toFixed(1) + 'px';
+
+      // Side card glides into right negative space
+      const cp = easeOutQuart(clamp((t - 1.75) / 0.55));
+      card.style.opacity = String(cp.toFixed(3));
+      card.style.transform = `translateX(${((1 - cp) * 90).toFixed(1)}px)`;
+
+      // Transcript-synced checklist items pop in
+      items.forEach((it, idx) => {
+        const ip = easeOutQuart(clamp((t - (2.1 + idx * 0.9)) / 0.35));
+        it.style.opacity = String(ip.toFixed(3));
+        it.style.transform = `translateY(${((1 - ip) * 20).toFixed(1)}px)`;
+      });
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>

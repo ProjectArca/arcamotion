@@ -39,20 +39,26 @@ arca build --backend=c -O3 -o build/arcamotion src/main.arca
 ./build/arcamotion cache clean examples/audio-sfx
 
 # 7. Optional: Apple VideoToolbox hardware acceleration (macOS)
-./build/arcamotion render bench/ultra-blur-8s-600f/index.html -f 75 --hw -o out.mp4
+./build/arcamotion render examples/motion-cards/index.html -f 60 --hw -o out.mp4
 ```
 
 > **Full Reference:** See [`docs/reference.md`](docs/reference.md) for the complete **Supported CSS** matrix, all CLI flags (including `--variables` parametric renders), cache invalidation rules, and honest performance expectations.
 
 ### Examples
 
+All **16 ArcaMotion Agent Skills** ship with dedicated, verified runnable examples under [`examples/`](examples/README.md), including:
+
 - [`examples/hello-keyframes/`](examples/hello-keyframes/index.html) — CSS `@keyframes` + inline SVG (`1280×720 @ 30fps`)
 - [`examples/motion-cards/`](examples/motion-cards/index.html) — GSAP timeline + staggered glass cards
-- [`examples/audio-sfx/`](examples/audio-sfx/index.html) — Multi-track `<audio src="..." data-start="..." data-volume="...">` SFX muxing (`bed.wav` + `chime.wav`)
+- [`examples/audio-sfx/`](examples/audio-sfx/index.html) & [`examples/sound-design-studio/`](examples/sound-design-studio/index.html) — Multi-track `<audio>` WAV muxing & 48 kHz procedural SFX + DSP chain
+- [`examples/svg-filters-goo/`](examples/svg-filters-goo/index.html) — Native SVG `<filter>` DAGs (liquid metaball goo, RGB split, neon bloom)
+- [`examples/webgl2-3d-showcase/`](examples/webgl2-3d-showcase/index.html) — Headless WebGL2 GLSL ES 3.00 shader + CSS 3D `preserve-3d` orbiting ring
+- [`examples/lower-thirds-alpha/`](examples/lower-thirds-alpha/index.html) — Parametric transparent `--alpha` ProRes 4444 / WebM VP9 broadcast nameplate
+- Plus 11 more skill demos (`animation-principles`, `shot-cards-reel`, `explainer-hype`, `product-launch`, `art-motion-editorial`, `kinetic-typography`, `data-charts`, `logo-motion`, `talking-head-broll`, `creative-coding-canvas`, `remotion-compat`) — see [`examples/README.md`](examples/README.md).
 
 ## Benchmark (8.0s · 600 Frames · `1920×1080 @ 75fps` · Apple M3 8 GB)
 
-Heavy stress scene ([`bench/ultra-blur-8s-600f/index.html`](bench/ultra-blur-8s-600f/index.html)): 4× `filter: blur(72px)` screen-blended orbs, 12× `backdrop-filter: blur(22px)` frosted-glass cards, 14× `92px` shadows, 280-point 3D Fibonacci sphere + 560 edges, 8 gyroscopic rings, 5 harmonic ribbons, 32 EQ bars. Full report: [`bench/ultra-blur-8s-600f-report.md`](bench/ultra-blur-8s-600f-report.md).
+Heavy stress scene: 4× `filter: blur(72px)` screen-blended orbs, 12× `backdrop-filter: blur(22px)` frosted-glass cards, 14× `92px` shadows, 280-point 3D Fibonacci sphere + 560 edges, 8 gyroscopic rings, 5 harmonic ribbons, 32 EQ bars. Full benchmark scripts & reports: [`bench/run_bench.sh`](bench/run_bench.sh), [`bench/ultra-blur-8s-600f-report.md`](bench/ultra-blur-8s-600f-report.md).
 
 | Engine | Mode | Wall Time | FPS | Peak RSS | MP4 Size | SSIM vs HF |
 |---|---|---:|---:|---:|---:|---:|

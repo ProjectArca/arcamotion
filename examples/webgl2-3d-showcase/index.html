@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Example — Native Headless WebGL2 + CSS 3D Ring</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #05070e; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+  #gl { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  .hud { position: absolute; left: 80px; top: 64px; }
+  .kicker { font: 700 20px/1 monospace; letter-spacing: 0.2em; color: #38bdf8; }
+  .title { font-size: 52px; font-weight: 900; letter-spacing: -0.03em; margin-top: 8px; }
+  #rig {
+    position: absolute; left: 960px; top: 560px;
+    perspective: 1400px; transform-style: preserve-3d;
+  }
+  #ring { transform-style: preserve-3d; }
+  .card3d {
+    position: absolute; width: 250px; height: 150px; margin-left: -125px; margin-top: -75px;
+    border-radius: 20px; padding: 22px;
+    background: rgba(15, 23, 42, 0.84); border: 1.5px solid rgba(56, 189, 248, 0.55);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .c-tag { font: 700 15px/1 monospace; color: #38bdf8; }
+  .c-name { font-size: 26px; font-weight: 800; color: #f8fafc; }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="webgl2-3d-showcase" data-width="1920" data-height="1080" data-fps="60" data-duration="6">
+  <audio src="sfx:pad" data-start="0.0" data-duration="6.0" data-volume="0.28" data-fade-in="0.5" data-fade-out="0.8" data-fx="lowpass=1800"></audio>
+  <canvas id="gl" width="1280" height="720"></canvas>
+  <div class="hud">
+    <div class="kicker">SKILL · ARCA-3D-WEBGL · GLSL ES 3.00 + CSS PRESERVE-3D</div>
+    <div class="title">Headless WebGL2 Shader + 3D Orbiting Ring</div>
+  </div>
+  <div id="rig"><div id="ring"></div></div>
+</div>
+<script>
+  // 1. Setup Native Headless WebGL2 (GLSL ES 3.00)
+  const canvas = document.getElementById('gl');
+  const gl = canvas.getContext('webgl2', { alpha: false, preserveDrawingBuffer: true });
+  const vsSrc = `#version 300 es
+  in vec2 a_pos;
+  void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
+  const fsSrc = `#version 300 es
+  precision highp float;
+  uniform float u_time;
+  uniform vec2 u_res;
+  out vec4 fragColor;
+  void main() {
+    vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / u_res.y;
+    float r = length(uv);
+    float ang = atan(uv.y, uv.x);
+    float ring1 = 0.018 / (abs(r - 0.28 - 0.03 * sin(ang * 5.0 + u_time * 2.4)) + 0.006);
+    float ring2 = 0.014 / (abs(r - 0.18 + 0.025 * cos(ang * 3.0 - u_time * 3.0)) + 0.008);
+    vec3 bg = mix(vec3(0.02, 0.03, 0.06), vec3(0.05, 0.09, 0.18), 1.0 - clamp(r * 1.4, 0.0, 1.0));
+    vec3 col = bg + vec3(0.14, 0.72, 0.98) * ring1 * 0.45 + vec3(0.55, 0.36, 0.96) * ring2 * 0.42;
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  let uTime = null, uRes = null, glReady = false;
+  if (gl) {
+    const compile = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    uTime = gl.getUniformLocation(prog, 'u_time');
+    uRes = gl.getUniformLocation(prog, 'u_res');
+    glReady = true;
+  }
+
+  // 2. Build 6 CSS 3D Cards in preserve-3d Orbit Ring
+  const labels = ['GLSL 3.00', 'PRESERVE-3D', 'INSTANCING', 'ZERO CHROME', '60 FPS', 'MAC + LINUX'];
+  const ringEl = document.getElementById('ring');
+  labels.forEach((lbl, i) => {
+    const el = document.createElement('div');
+    el.className = 'card3d';
+    const deg = (i / labels.length) * 360;
+    el.style.transform = `rotateY(${deg}deg) translateZ(520px)`;
+    el.innerHTML = `<div class="c-tag">NODE 0${i + 1}</div><div class="c-name">${lbl}</div>`;
+    ringEl.appendChild(el);
+  });
+
+  window.film = {
+    duration: 6,
+    seek(t) {
+      if (glReady) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.uniform1f(uTime, t);
+        gl.uniform2f(uRes, canvas.width, canvas.height);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+      const rx = -10 + Math.sin(t * 1.1) * 6;
+      const ry = t * 60;
+      ringEl.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>

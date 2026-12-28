@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Example — Animation Principles</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #0b0e17; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif;
+  }
+  #stage {
+    position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #182238 0%, #0b0e17 72%);
+  }
+  .kicker {
+    position: absolute; left: 110px; top: 88px;
+    font: 700 22px/1 monospace; letter-spacing: 0.2em; color: #38bdf8;
+  }
+  .title {
+    position: absolute; left: 110px; top: 126px;
+    font-size: 62px; font-weight: 900; letter-spacing: -0.03em; color: #f8fafc;
+  }
+  .phase-pill {
+    position: absolute; right: 110px; top: 108px;
+    padding: 12px 24px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14); border: 1.5px solid rgba(56, 189, 248, 0.45);
+    font: 700 22px/1 monospace; color: #e0f2fe; white-space: nowrap;
+  }
+  .floor {
+    position: absolute; left: 110px; right: 110px; top: 820px; height: 3px;
+    background: linear-gradient(90deg, rgba(56,189,248,0), rgba(56,189,248,0.7), rgba(56,189,248,0));
+  }
+  #shadow {
+    position: absolute; top: 814px; width: 140px; height: 22px; margin-left: -70px;
+    border-radius: 999px; background: rgba(0, 0, 0, 0.55); filter: blur(8px);
+  }
+  #ball {
+    position: absolute; width: 136px; height: 136px; margin-left: -68px; margin-top: -136px;
+    border-radius: 999px; transform-origin: 50% 100%;
+    background: radial-gradient(circle at 32% 28%, #7dd3fc 0%, #0284c7 55%, #0c4a6e 100%);
+    box-shadow: 0 22px 46px rgba(2, 132, 199, 0.42);
+  }
+  .trail {
+    position: absolute; width: 42px; height: 42px; margin-left: -21px; margin-top: -21px;
+    border-radius: 999px; background: rgba(56, 189, 248, 0.25);
+  }
+  .cards {
+    position: absolute; left: 110px; right: 110px; bottom: 72px;
+    display: flex; gap: 24px;
+  }
+  .card {
+    flex: 1; padding: 20px 24px; border-radius: 16px;
+    background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.22);
+  }
+  .card h3 { font-size: 20px; font-weight: 800; color: #38bdf8; }
+  .card p { font-size: 17px; color: #94a3b8; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="animation-principles" data-width="1920" data-height="1080" data-fps="60" data-duration="6">
+  <audio src="sfx:swoosh" data-start="0.65" data-duration="0.45" data-volume="0.45"></audio>
+  <audio src="sfx:impact" data-start="1.92" data-duration="0.55" data-volume="0.62" data-fx="lowpass=2600;compress"></audio>
+  <audio src="sfx:pop" data-start="3.05" data-duration="0.25" data-volume="0.42"></audio>
+  <audio src="sfx:chime" data-start="4.2" data-duration="1.2" data-volume="0.35" data-fx="reverb=0.4"></audio>
+
+  <div class="kicker">SKILL · ARCA-ANIMATION-PRINCIPLES</div>
+  <div class="title">Squash, Anticipation, Arc &amp; Spring Settle</div>
+  <div class="phase-pill" id="phase">PHASE: REST</div>
+
+  <div class="trail" id="tr0"></div>
+  <div class="trail" id="tr1"></div>
+  <div class="trail" id="tr2"></div>
+  <div class="floor"></div>
+  <div id="shadow"></div>
+  <div id="ball"></div>
+
+  <div class="cards">
+    <div class="card" id="c0"><h3>01 · Anticipation</h3><p>Pre-launch coil (sx=1.24, sy=0.80) conserves volume.</p></div>
+    <div class="card" id="c1"><h3>02 · Parabolic Arc</h3><p>Velocity-aligned stretch &amp; tilt along flight path.</p></div>
+    <div class="card" id="c2"><h3>03 · Impact Squash</h3><p>Grounded contact compression with floor shadow lock.</p></div>
+    <div class="card" id="c3"><h3>04 · Follow-Through</h3><p>Under-damped spring settle + lagging trail echo.</p></div>
+  </div>
+</div>
+<script>
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
+  const ball = document.getElementById('ball');
+  const shadow = document.getElementById('shadow');
+  const phase = document.getElementById('phase');
+  const trails = [0, 1, 2].map(i => document.getElementById('tr' + i));
+  const cards = [0, 1, 2, 3].map(i => document.getElementById('c' + i));
+
+  function ballPose(t) {
+    // 0.0-0.75: Anticipation crouch at x=360
+    if (t < 0.75) {
+      const p = Math.sin(clamp(t / 0.75) * Math.PI * 0.5);
+      const sy = 1 - 0.24 * p;
+      return { x: 360 - 18 * p, y: 820, sx: 1 / sy, sy, rot: -6 * p, label: 'PHASE: ANTICIPATION' };
+    }
+    // 0.75-1.95: Parabolic leap to x=1160
+    if (t < 1.95) {
+      const p = (t - 0.75) / 1.20;
+      const x = 342 + 818 * p;
+      const h = 4 * p * (1 - p);
+      const y = 820 - 440 * h;
+      const dy = 4 * (1 - 2 * p);
+      const speed = Math.abs(dy);
+      const sy = 1 + 0.22 * clamp(speed / 4);
+      const sx = 1 / sy;
+      const rot = -dy * 12;
+      return { x, y, sx, sy, rot, label: 'PHASE: PARABOLIC ARC' };
+    }
+    // 1.95-2.32: Ground impact squash at x=1160
+    if (t < 2.32) {
+      const p = (t - 1.95) / 0.37;
+      const sq = Math.sin(p * Math.PI);
+      const sy = 1 - 0.32 * sq;
+      return { x: 1160 + 20 * p, y: 820, sx: 1 / sy, sy, rot: 0, label: 'PHASE: IMPACT SQUASH' };
+    }
+    // 2.32-3.10: Secondary bounce to x=1500
+    if (t < 3.10) {
+      const p = (t - 2.32) / 0.78;
+      const x = 1180 + 320 * easeOutCubic(p);
+      const y = 820 - 175 * (4 * p * (1 - p));
+      const sy = 1 + 0.12 * Math.abs(1 - 2 * p);
+      return { x, y, sx: 1 / sy, sy, rot: (1 - 2 * p) * -10, label: 'PHASE: SECONDARY BOUNCE' };
+    }
+    // 3.10-6.0: Under-damped spring settle at x=1500
+    const dt = t - 3.10;
+    const osc = Math.exp(-3.4 * dt) * Math.cos(14.5 * dt);
+    const sy = 1 - 0.16 * osc;
+    return { x: 1500, y: 820, sx: 1 / sy, sy, rot: osc * 4, label: 'PHASE: SPRING SETTLE' };
+  }
+
+  window.film = {
+    duration: 6,
+    seek(t) {
+      const b = ballPose(t);
+      ball.style.left = b.x.toFixed(1) + 'px';
+      ball.style.top = b.y.toFixed(1) + 'px';
+      ball.style.transform = `rotate(${b.rot.toFixed(2)}deg) scale(${b.sx.toFixed(4)}, ${b.sy.toFixed(4)})`;
+
+      const altitude = clamp((820 - b.y) / 440);
+      shadow.style.left = b.x.toFixed(1) + 'px';
+      shadow.style.transform = `scaleX(${(1.15 - 0.55 * altitude).toFixed(3)})`;
+      shadow.style.opacity = String((0.72 - 0.45 * altitude).toFixed(3));
+      phase.textContent = b.label;
+
+      trails.forEach((tr, i) => {
+        const tp = ballPose(Math.max(0, t - (i + 1) * 0.065));
+        tr.style.left = tp.x.toFixed(1) + 'px';
+        tr.style.top = (tp.y - 68).toFixed(1) + 'px';
+        tr.style.opacity = String(t > 0.75 && t < 3.2 ? (0.34 - i * 0.09).toFixed(2) : '0');
+        tr.style.transform = `scale(${(1 - i * 0.22).toFixed(2)})`;
+      });
+
+      cards.forEach((c, i) => {
+        const cp = easeOutCubic(clamp((t - (0.2 + i * 0.14)) / 0.45));
+        c.style.opacity = String(cp.toFixed(3));
+        c.style.transform = `translateY(${((1 - cp) * 28).toFixed(1)}px)`;
+      });
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>

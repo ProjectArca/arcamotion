@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Example — Logo Motion 20:50:30 Reveal</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #07090f; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+  #stage {
+    position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 48%, #131c31 0%, #07090f 70%);
+  }
+  .lockup { display: flex; align-items: center; gap: 44px; }
+  .word-mask { overflow: hidden; }
+  #wordmark { font-size: 112px; font-weight: 900; letter-spacing: -0.04em; white-space: nowrap; }
+  .accent { color: #38bdf8; }
+  #tagline {
+    margin-top: 26px; font: 700 22px/1 monospace; letter-spacing: 0.24em;
+    color: #94a3b8; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="logo-motion" data-width="1920" data-height="1080" data-fps="60" data-duration="4">
+  <audio src="sfx:swoosh" data-start="0.06" data-duration="0.45" data-volume="0.55"></audio>
+  <audio src="sfx:click" data-start="1.65" data-duration="0.16" data-volume="0.45"></audio>
+  <audio src="sfx:chime" data-start="2.10" data-duration="1.5" data-volume="0.6" data-fx="reverb=0.4"></audio>
+
+  <div class="lockup">
+    <svg width="210" height="210" viewBox="0 0 210 210">
+      <defs>
+        <linearGradient id="glint-grad" x1="0" y1="0" x2="1" y2="0.3">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#ffffff" stop-opacity="0.72"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+        </linearGradient>
+        <clipPath id="mark-clip">
+          <polygon points="105,18 192,178 148,178 105,98 62,178 18,178"/>
+        </clipPath>
+      </defs>
+      <!-- Subtle axis ring anticipation -->
+      <circle id="ring" cx="105" cy="105" r="96" fill="none" stroke="rgba(56,189,248,0.28)" stroke-width="2.5"/>
+      <!-- Solid fill layer (fades in Phase 2 -> 3) -->
+      <polygon id="mark-fill" points="105,18 192,178 148,178 105,98 62,178 18,178" fill="#38bdf8" opacity="0"/>
+      <!-- Blueprint stroke draw-on -->
+      <polygon id="mark-stroke" points="105,18 192,178 148,178 105,98 62,178 18,178" fill="none" stroke="#7dd3fc" stroke-width="4.5" stroke-linejoin="round"/>
+      <!-- Accent center diamond -->
+      <polygon id="dot" points="105,126 122,154 105,182 88,154" fill="#f8fafc"/>
+      <!-- Diagonal specular glint -->
+      <rect id="glint" x="-160" y="0" width="110" height="220" fill="url(#glint-grad)" clip-path="url(#mark-clip)"/>
+    </svg>
+    <div class="word-mask">
+      <div id="wordmark">ARCA<span class="accent">MOTION</span></div>
+    </div>
+  </div>
+  <div id="tagline">20 : 50 : 30 LOGO CHOREOGRAPHY · ARCA-LOGO-MOTION</div>
+</div>
+<script>
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const easeOutExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+  const easeInOutCubic = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const easeOutBack = x => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2);
+
+  const ring = document.getElementById('ring');
+  const markStroke = document.getElementById('mark-stroke');
+  const markFill = document.getElementById('mark-fill');
+  const dot = document.getElementById('dot');
+  const glint = document.getElementById('glint');
+  const wordmark = document.getElementById('wordmark');
+  const tagline = document.getElementById('tagline');
+
+  const RING_LEN = 604;
+  const MARK_LEN = 660;
+  ring.setAttribute('stroke-dasharray', String(RING_LEN));
+  markStroke.setAttribute('stroke-dasharray', String(MARK_LEN));
+
+  window.film = {
+    duration: 4,
+    seek(t) {
+      // Phase 1 (20%: 0.0-0.8s): Anticipation ring trace
+      const p1 = easeInOutCubic(clamp(t / 0.8));
+      ring.setAttribute('stroke-dashoffset', (RING_LEN * (1 - p1)).toFixed(1));
+
+      // Phase 2 (50%: 0.5-2.5s): Blueprint stroke draw + solid fill + diamond pop
+      const pDraw = easeInOutCubic(clamp((t - 0.35) / 1.35));
+      markStroke.setAttribute('stroke-dashoffset', (MARK_LEN * (1 - pDraw)).toFixed(1));
+      const pFill = easeOutExpo(clamp((t - 1.55) / 0.55));
+      markFill.setAttribute('opacity', pFill.toFixed(3));
+      markStroke.setAttribute('opacity', (1 - pFill * 0.7).toFixed(3));
+
+      const pDot = easeOutBack(clamp((t - 1.72) / 0.45));
+      dot.setAttribute('opacity', clamp(pDot).toFixed(3));
+      dot.style.transformOrigin = '105px 154px';
+      dot.style.transform = `scale(${clamp(pDot, 0, 1.3).toFixed(3)})`;
+
+      // Wordmark mask slide
+      const pWord = easeOutExpo(clamp((t - 1.65) / 0.72));
+      wordmark.style.transform = `translateX(${((1 - pWord) * -105).toFixed(2)}%)`;
+      wordmark.style.opacity = String(clamp(pWord * 2).toFixed(3));
+
+      // Phase 3 (30%: 2.5-4.0s): Specular glint + tagline + clean hold
+      const pGlint = easeInOutCubic(clamp((t - 2.35) / 0.75));
+      glint.setAttribute('x', (-160 + 440 * pGlint).toFixed(1));
+      const pTag = easeOutExpo(clamp((t - 2.15) / 0.65));
+      tagline.style.opacity = String(pTag.toFixed(3));
+      tagline.style.transform = `translateY(${((1 - pTag) * 16).toFixed(1)}px)`;
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Example — Transparent Alpha Lower Third</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: transparent;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  #l3 { position: absolute; left: 108px; bottom: 104px; display: flex; align-items: stretch; }
+  #bar { width: 8px; border-radius: 4px; background: #38bdf8; transform-origin: 50% 100%; }
+  #mask { overflow: hidden; margin-left: 16px; }
+  #plate {
+    padding: 20px 38px 22px 28px; border-radius: 16px;
+    background: rgba(9, 13, 22, 0.92);
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
+  }
+  #tag { font: 700 15px/1 monospace; letter-spacing: 0.18em; color: #38bdf8; margin-bottom: 8px; white-space: nowrap; }
+  #name { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; color: #f8fafc; line-height: 1.12; white-space: nowrap; }
+  #role { font-size: 22px; font-weight: 500; color: #94a3b8; margin-top: 6px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="lower-thirds-alpha" data-width="1920" data-height="1080" data-fps="60" data-duration="5">
+  <audio src="sfx:swoosh" data-start="0.05" data-duration="0.32" data-volume="0.35"></audio>
+  <audio src="sfx:click" data-start="4.35" data-duration="0.16" data-volume="0.25"></audio>
+
+  <div id="l3">
+    <div id="bar"></div>
+    <div id="mask">
+      <div id="plate">
+        <div id="tag">SPEAKER · ARCA-LOWER-THIRDS (--ALPHA)</div>
+        <div id="name">Lutfi Ikbal Majid</div>
+        <div id="role">Creator of Arca &amp; ArcaMotion</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  const V = Object.assign({
+    tag: "SPEAKER · ARCA-LOWER-THIRDS (--ALPHA)",
+    name: "Lutfi Ikbal Majid",
+    role: "Creator of Arca & ArcaMotion",
+    accent: "#38bdf8"
+  }, window.__variables || {});
+
+  const bar = document.getElementById('bar');
+  const plate = document.getElementById('plate');
+  const tagEl = document.getElementById('tag');
+  tagEl.textContent = V.tag;
+  tagEl.style.color = V.accent;
+  document.getElementById('name').textContent = V.name;
+  document.getElementById('role').textContent = V.role;
+  bar.style.background = V.accent;
+
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const easeOutQuart = x => 1 - Math.pow(1 - x, 4);
+  const easeInCubic = x => x * x * x;
+
+  window.film = {
+    duration: 5,
+    seek(t) {
+      const barIn = easeOutQuart(clamp(t / 0.28));
+      const barOut = 1 - easeInCubic(clamp((t - 4.62) / 0.28));
+      const barScale = barIn * barOut;
+      bar.style.transform = `scaleY(${barScale.toFixed(4)})`;
+      bar.style.opacity = String(clamp(barScale * 2).toFixed(3));
+
+      const plateIn = easeOutQuart(clamp((t - 0.16) / 0.48));
+      const plateOut = 1 - easeInCubic(clamp((t - 4.22) / 0.42));
+      const p = plateIn * plateOut;
+      plate.style.transform = `translateX(${(-105 * (1 - p)).toFixed(2)}%)`;
+      plate.style.opacity = String(clamp(p * 1.6).toFixed(3));
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>
