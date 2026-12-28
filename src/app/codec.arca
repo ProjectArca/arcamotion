@@ -31,13 +31,21 @@ export fn build_ffmpeg_pipe_cmd(o: RenderOpts, w: i64, h: i64, fps: i64, out_pat
     let crf_s = to_string(quality_to_crf(o.quality, o.crf))
     let preset = quality_to_preset(o.quality)
 
-    let base_in = "ffmpeg -y -loglevel error -f rawvideo -pix_fmt yuv420p -s " + size_s + " -r " + fps_s + " -i pipe:0 "
+    let pix_in = if o.alpha { "rgba" } else { "yuv420p" }
+    let base_in = "ffmpeg -y -loglevel error -f rawvideo -pix_fmt " + pix_in + " -s " + size_s + " -r " + fps_s + " -i pipe:0 "
 
     if eq(o.format, "webm") {
-        return base_in + "-c:v libvpx-vp9 -crf " + crf_s + " -b:v 0 -deadline realtime -cpu-used 6 -threads " + th_s + " \"" + out_path + "\""
+        let out_pix = if o.alpha { " -pix_fmt yuva420p -auto-alt-ref 0" } else { "" }
+        return base_in + "-c:v libvpx-vp9 -crf " + crf_s + " -b:v 0 -deadline realtime -cpu-used 6" + out_pix + " -threads " + th_s + " \"" + out_path + "\""
     }
     if eq(o.format, "mov") {
+        if o.alpha {
+            return base_in + "-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le -threads " + th_s + " \"" + out_path + "\""
+        }
         return base_in + "-c:v prores_ks -profile:v 2 -pix_fmt yuv422p10le -threads " + th_s + " \"" + out_path + "\""
+    }
+    if eq(o.format, "webp") {
+        return base_in + "-c:v libwebp -lossless 0 -q:v 82 -loop 0 \"" + out_path + "\""
     }
     if eq(o.format, "gif") {
         return base_in + "-vf \"split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse\" \"" + out_path + "\""

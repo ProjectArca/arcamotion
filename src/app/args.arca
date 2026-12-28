@@ -6,11 +6,11 @@ import {
 import { argc, argv, read_text, cpu_count } from "raster"
 
 export struct RenderOpts {
-    subcmd: string,      // render | piece | check | snapshot | doctor | cache | version | help
-    sub_action: string,  // e.g. for `cache`: stats | clean
+    subcmd: string,      // render | piece | check | snapshot | doctor | cache | skills | sfx | version | help
+    sub_action: string,  // e.g. for `cache`: stats | clean; for `skills`: list | install; for `sfx`: list | gen
     input: string,
     output: string,
-    format: string,      // mp4 | webm | mov | gif | png-sequence
+    format: string,      // mp4 | webm | mov | gif | webp | png-sequence
     quality: string,     // draft | looks | standard | high | delivery
     codec: string,       // h264 | h265 | vp9 | prores | native
     width: i64,
@@ -21,6 +21,7 @@ export struct RenderOpts {
     has_end: bool,
     workers: i64,
     crf: i64,
+    alpha: bool,
     no_cache: bool,
     quiet: bool,
     as_json: bool,
@@ -30,6 +31,9 @@ export struct RenderOpts {
     at_list: string,
     vars_json: string,
     batch_file: string,
+    target_agent: string,
+    sfx_preset: string,
+    sfx_dur: f64,
     piece_start: i64,
     piece_end: i64
 }
@@ -52,6 +56,7 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
         has_end: false,
         workers: cpu_count(),
         crf: -1,
+        alpha: false,
         no_cache: false,
         quiet: false,
         as_json: false,
@@ -61,6 +66,9 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
         at_list: "0",
         vars_json: "",
         batch_file: "",
+        target_agent: "all",
+        sfx_preset: "",
+        sfx_dur: 1.0,
         piece_start: 0,
         piece_end: 0
     }
@@ -68,6 +76,7 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
     let mut i: i64 = 2
     if !eq(o.subcmd, "render") && !eq(o.subcmd, "piece") && !eq(o.subcmd, "check")
         && !eq(o.subcmd, "snapshot") && !eq(o.subcmd, "doctor") && !eq(o.subcmd, "cache")
+        && !eq(o.subcmd, "skills") && !eq(o.subcmd, "sfx")
         && !eq(o.subcmd, "--version") && !eq(o.subcmd, "-v") && !eq(o.subcmd, "version")
         && !eq(o.subcmd, "--help") && !eq(o.subcmd, "-h") && !eq(o.subcmd, "help") {
         if starts_with(o.subcmd, "-") {
@@ -124,6 +133,12 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
             o.vars_json = read_text(argv(i + 1)); i = i + 2
         } else if eq(a, "--batch") && i + 1 < n {
             o.batch_file = argv(i + 1); i = i + 2
+        } else if eq(a, "--agent") && i + 1 < n {
+            o.target_agent = lower(argv(i + 1)); i = i + 2
+        } else if (eq(a, "--duration") || eq(a, "-d")) && i + 1 < n {
+            o.sfx_dur = parse_f64(argv(i + 1)); i = i + 2
+        } else if eq(a, "--alpha") || eq(a, "--transparent") {
+            o.alpha = true; i = i + 1
         } else if eq(a, "--piece-start") && i + 1 < n {
             o.piece_start = to_i64(parse_f64(argv(i + 1))); i = i + 2
         } else if eq(a, "--piece-end") && i + 1 < n {
@@ -138,8 +153,10 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
             o.native_h264 = true; i = i + 1
         } else if eq(a, "--hw") || eq(a, "--videotoolbox") {
             o.codec = "h264_videotoolbox"; i = i + 1
-        } else if eq(o.subcmd, "cache") && is_empty(o.sub_action) && !starts_with(a, "-") {
+        } else if (eq(o.subcmd, "cache") || eq(o.subcmd, "skills") || eq(o.subcmd, "sfx")) && is_empty(o.sub_action) && !starts_with(a, "-") {
             o.sub_action = lower(a); i = i + 1
+        } else if eq(o.subcmd, "sfx") && is_empty(o.sfx_preset) && !starts_with(a, "-") {
+            o.sfx_preset = lower(a); i = i + 1
         } else if !starts_with(a, "-") && is_empty(o.input) {
             o.input = a; i = i + 1
         } else if starts_with(a, "-") {
@@ -156,6 +173,7 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
         if ends_with(ol, ".webm") { o.format = "webm" }
         else if ends_with(ol, ".mov") { o.format = "mov" }
         else if ends_with(ol, ".gif") { o.format = "gif" }
+        else if ends_with(ol, ".webp") { o.format = "webp" }
     } else if eq(o.subcmd, "render") {
         o.output = "out." + (if eq(o.format, "png-sequence") { "png" } else { o.format })
     }

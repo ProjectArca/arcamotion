@@ -117,6 +117,7 @@ extern void arca_gl_cmd_bytes(int64_t gl_h, const char *op, int64_t a0, int64_t 
 extern int64_t arca_gl_tex_image_file(int64_t gl_h, int64_t target, int64_t level, int64_t int_fmt, int64_t fmt, const char *path);
 extern int64_t arca_gl_tex_image_canvas2d(int64_t gl_h, int64_t target, int64_t level, int64_t int_fmt, int64_t fmt, int64_t w, int64_t h, const char *cmds);
 extern int64_t arca_gl_readback(int64_t gl_h);
+extern const char *arca_sound_audio_peaks(const char *path, int64_t buckets);
 
 static const char *qjs_find_base_dir(JSContext *ctx) {
     for (int i = 1; i < ARCA_JSC_MAX_CTX; i++) {
@@ -253,6 +254,20 @@ static JSValue qjs_cb_gl_readback(JSContext *ctx, JSValueConst this_val, int arg
     return JS_NewInt64(ctx, arca_gl_readback(h));
 }
 
+static JSValue qjs_cb_audio_peaks(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 1) return JS_NewString(ctx, "");
+    const char *rel = JS_ToCString(ctx, argv[0]);
+    int64_t buckets = argc > 1 ? qjs_i64(ctx, argv[1]) : 64;
+    const char *base = qjs_find_base_dir(ctx);
+    char full[PATH_MAX];
+    if (!rel || rel[0] == '/' || !base[0]) snprintf(full, sizeof(full), "%s", rel ? rel : "");
+    else snprintf(full, sizeof(full), "%s/%s", base, (rel[0]=='.'&&rel[1]=='/') ? rel+2 : rel);
+    if (rel) JS_FreeCString(ctx, rel);
+    const char *csv = arca_sound_audio_peaks(full, buckets);
+    return JS_NewString(ctx, csv ? csv : "");
+}
+
 static JSValue qjs_cb_gc(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     (void)this_val; (void)argc; (void)argv;
     JS_RunGC(JS_GetRuntime(ctx));
@@ -304,6 +319,7 @@ int64_t arca_jsc_create(void) {
             JS_SetPropertyStr(ctx, global, "__arca_gl_tex_file", JS_NewCFunction(ctx, qjs_cb_gl_tex_file, "__arca_gl_tex_file", 6));
             JS_SetPropertyStr(ctx, global, "__arca_gl_tex_c2d", JS_NewCFunction(ctx, qjs_cb_gl_tex_c2d, "__arca_gl_tex_c2d", 8));
             JS_SetPropertyStr(ctx, global, "__arca_gl_readback", JS_NewCFunction(ctx, qjs_cb_gl_readback, "__arca_gl_readback", 1));
+            JS_SetPropertyStr(ctx, global, "__arca_audio_peaks_csv", JS_NewCFunction(ctx, qjs_cb_audio_peaks, "__arca_audio_peaks_csv", 2));
 
             JS_FreeValue(ctx, global);
 

@@ -96,6 +96,8 @@ extern fn arca_media_argc() -> i64
 extern fn arca_media_argv(idx: i64) -> string
 extern fn arca_media_get_env(name: string) -> string
 extern fn arca_media_video_frame(path: string, time_sec: f64, w: i64, h: i64, fps: f64) -> i64
+extern fn arca_sound_generate_sfx(preset: string, duration_sec: f64, fx_spec: string, out_path: string) -> i64
+extern fn arca_sound_audio_peaks(path: string, buckets: i64) -> string
 
 export fn create(w: i64, h: i64) -> i64 needs { Stdio } { return arca_raster_create(w, h) }
 export fn destroy(h: i64) needs { Stdio } { arca_raster_destroy(h) }
@@ -193,3 +195,5 @@ export fn argc() -> i64 needs { Stdio } { return arca_media_argc() }
 export fn argv(idx: i64) -> string needs { Stdio } { return arca_media_argv(idx) }
 export fn get_env(name: string) -> string needs { Stdio } { return arca_media_get_env(name) }
 export fn video_frame(path: string, time_sec: f64, w: i64, h: i64, fps: f64) -> i64 needs { Process, Fs, Stdio } { return arca_media_video_frame(path, time_sec, w, h, fps) }
+export fn generate_sfx(preset: string, duration_sec: f64, fx_spec: string, out_path: string) -> bool needs { Fs, Stdio } { return arca_sound_generate_sfx(preset, duration_sec, fx_spec, out_path) == 1 }
+export fn audio_peaks(path: string, buckets: i64) -> string needs { Process, Fs, Stdio } { return arca_sound_audio_peaks(path, buckets) }

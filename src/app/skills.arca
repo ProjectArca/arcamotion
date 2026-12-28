@@ -1,0 +1,121 @@
+/// Agent Skills Installer (`arcamotion skills list | install [--agent ...]`)
+/// Installs ArcaMotion's bundled motion-skills collection (11 skills, including MIT iart-ai/motion-skills)
+/// directly into AI coding agent skill directories (Claude Code, Cursor, Codex, Antigravity, OpenCode, or project `.agents/skills`).
+
+import { List } from "std/list"
+import { eq, is_empty, lower, to_string } from "std/string"
+import { exec_status, self_exe, get_env, file_size } from "raster"
+import { dirname_of } from "@/dom/page"
+
+fn find_skills_source() -> string needs { Fs, Process, Stdio } {
+    // 1. Check current working directory `./skills/arcamotion/SKILL.md`
+    if file_size("skills/arcamotion/SKILL.md") > 0 { return "skills" }
+    // 2. Check alongside executable (`<exe_dir>/skills` or `<exe_dir>/../skills`)
+    let exe_dir = dirname_of(self_exe())
+    let c1 = exe_dir + "/skills"
+    if file_size(c1 + "/arcamotion/SKILL.md") > 0 { return c1 }
+    let c2 = dirname_of(exe_dir) + "/skills"
+    if file_size(c2 + "/arcamotion/SKILL.md") > 0 { return c2 }
+    return ""
+}
+
+fn copy_skills_to(src_dir: string, dst_dir: string, label: string) -> bool needs { Process, Stdio } {
+    let cmd = "mkdir -p \"" + dst_dir + "\" && cp -R \"" + src_dir + "\"/* \"" + dst_dir + "/\" 2>/dev/null && rm -f \"" + dst_dir + "/LICENSE-motion-skills\""
+    let rc = exec_status(cmd)
+    if rc == 0 {
+        println("  [ok] installed 11 motion skills -> " + dst_dir + " (" + label + ")")
+        return true
+    }
+    println("  [warn] failed to copy skills -> " + dst_dir + " (" + label + ")")
+    return false
+}
+
+export fn run_skills(action: string, target_agent: string) -> i64 needs { Fs, Process, Stdio } {
+    if eq(action, "list") || is_empty(action) {
+        println("ArcaMotion Motion Skills Collection (11 skills):")
+        println("  - arcamotion             Native ArcaMotion engine CLI, CSS3/SVG/WebGL2, procedural SFX")
+        println("  - animated-infographic   Data-driven animated infographics (iart-ai/motion-skills)")
+        println("  - animation-principles   12 principles, easing, timing, secondary motion")
+        println("  - chart-animation        Animated charts & exact number reveals")
+        println("  - explainer-video        Script, storyboard, narrated explainer renders")
+        println("  - javascript-animation   Frame-by-frame Canvas/JS motion & procedural audio")
+        println("  - lower-thirds           Transparent lower thirds & stream overlays (--alpha)")
+        println("  - motion-art-direction   Visual direction, pacing, typography & motion language")
+        println("  - remotion-video         Programmatic React/Remotion-style video compositions")
+        println("  - repo-launch-video      Launch/release film from repo README & codebase")
+        println("  - talking-head-b-roll    B-roll motion graphics over talking-head video")
+        println("")
+        println("Install into your AI coding agents:")
+        println("  arcamotion skills install                        # install to all detected agents + ~/.agents/skills")
+        println("  arcamotion skills install --agent claude         # ~/.claude/skills")
+        println("  arcamotion skills install --agent cursor         # ~/.cursor/skills")
+        println("  arcamotion skills install --agent codex          # ~/.codex/skills")
+        println("  arcamotion skills install --agent antigravity    # ~/.gemini/antigravity/skills")
+        println("  arcamotion skills install --agent opencode       # ~/.config/opencode/skills")
+        println("  arcamotion skills install --agent project        # ./.agents/skills (current workspace)")
+        return 0
+    }
+
+    if !eq(action, "install") {
+        println("error: unknown skills action '" + action + "'. Use 'arcamotion skills list' or 'arcamotion skills install'.")
+        return 1
+    }
+
+    let mut src_dir = find_skills_source()
+    let mut fetched_tmp = false
+    if is_empty(src_dir) {
+        println("Downloading motion-skills pack from GitHub...")
+        let rc_dl = exec_status("rm -rf /tmp/arcamotion-skills-fetch && git clone --depth 1 https://github.com/iart-ai/motion-skills.git /tmp/arcamotion-skills-fetch >/dev/null 2>&1")
+        if rc_dl == 0 && file_size("/tmp/arcamotion-skills-fetch/skills/animation-principles/SKILL.md") > 0 {
+            src_dir = "/tmp/arcamotion-skills-fetch/skills"
+            fetched_tmp = true
+        } else {
+            println("error: local 'skills/' folder not found and GitHub fetch failed. Run from the ArcaMotion repo or install git.")
+            return 1
+        }
+    }
+
+    let home = get_env("HOME")
+    let ag = lower(target_agent)
+    let mut installed: i64 = 0
+
+    println("Installing ArcaMotion motion skills from " + src_dir + "...")
+
+    if eq(ag, "project") || eq(ag, "local") {
+        if copy_skills_to(src_dir, ".agents/skills", "project workspace") { installed = installed + 1 }
+    } else if eq(ag, "claude") {
+        if copy_skills_to(src_dir, home + "/.claude/skills", "Claude Code") { installed = installed + 1 }
+    } else if eq(ag, "cursor") {
+        if copy_skills_to(src_dir, home + "/.cursor/skills", "Cursor") { installed = installed + 1 }
+    } else if eq(ag, "codex") {
+        if copy_skills_to(src_dir, home + "/.codex/skills", "Codex") { installed = installed + 1 }
+    } else if eq(ag, "antigravity") || eq(ag, "agy") || eq(ag, "gemini") {
+        if copy_skills_to(src_dir, home + "/.gemini/antigravity/skills", "Antigravity") { installed = installed + 1 }
+    } else if eq(ag, "opencode") {
+        if copy_skills_to(src_dir, home + "/.config/opencode/skills", "OpenCode") { installed = installed + 1 }
+    } else {
+        // Auto-detect all installed agent config dirs + universal ~/.agents/skills
+        if copy_skills_to(src_dir, home + "/.agents/skills", "universal agents") { installed = installed + 1 }
+        if exec_status("test -d \"" + home + "/.claude\"") == 0 {
+            if copy_skills_to(src_dir, home + "/.claude/skills", "Claude Code") { installed = installed + 1 }
+        }
+        if exec_status("test -d \"" + home + "/.cursor\"") == 0 {
+            if copy_skills_to(src_dir, home + "/.cursor/skills", "Cursor") { installed = installed + 1 }
+        }
+        if exec_status("test -d \"" + home + "/.codex\"") == 0 {
+            if copy_skills_to(src_dir, home + "/.codex/skills", "Codex") { installed = installed + 1 }
+        }
+        if exec_status("test -d \"" + home + "/.gemini/antigravity\"") == 0 {
+            if copy_skills_to(src_dir, home + "/.gemini/antigravity/skills", "Antigravity") { installed = installed + 1 }
+        }
+        if exec_status("test -d \"" + home + "/.config/opencode\"") == 0 {
+            if copy_skills_to(src_dir, home + "/.config/opencode/skills", "OpenCode") { installed = installed + 1 }
+        }
+    }
+
+    if fetched_tmp {
+        let _rm = exec_status("rm -rf /tmp/arcamotion-skills-fetch")
+    }
+    println("Done (" + to_string(installed) + " agent target(s) updated).")
+    return if installed > 0 { 0 } else { 1 }
+}

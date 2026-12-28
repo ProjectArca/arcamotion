@@ -1,24 +1,27 @@
 /// ArcaMotion CLI Entrypoint — Native Motion-Graphics Renderer in Pure Arca.
 
 import {
-    create, destroy, cpu_count, exec_status, raster_backend_info, gl_backend_info
+    create, destroy, cpu_count, exec_status, raster_backend_info, gl_backend_info, generate_sfx
 } from "raster"
 import { jsc_create, jsc_eval, jsc_destroy, jsc_backend_info } from "jsc"
 import { eq, is_empty, to_string, ends_with } from "std/string"
 import { parse_args } from "@/app/args"
 import { run_render, run_piece, run_check, run_snapshot } from "@/app/rota"
+import { run_skills } from "@/app/skills"
 import { dirname_of } from "@/dom/page"
 
 fn print_usage() needs { Stdio } {
-    println("arcamotion 0.2.1 (Arca 0.2.0 native HTML/CSS/SVG/Canvas/GSAP motion-graphics renderer)")
+    println("arcamotion 0.3.0 (Arca 0.2.0 universal HTML/CSS3/SVG2/Canvas/WebGL2/Lottie motion engine)")
     println("")
     println("Usage:")
-    println("  arcamotion render <folder or page.html> [-o film.mp4] [-f 30] [-q draft|looks|standard|high|delivery]")
-    println("             [--format mp4|webm|mov|gif|png-sequence] [--resolution 1920x1080|4k] [--start S] [--end E]")
+    println("  arcamotion render <folder|page.html|scene.svg|anim.json> [-o film.mp4] [-f 30|60] [-q draft|looks|standard|high|delivery]")
+    println("             [--format mp4|webm|mov|gif|webp|png-sequence] [--alpha] [--resolution 1920x1080|4k] [--start S] [--end E]")
     println("             [--codec h264|h265|vp9|prores] [--hw] [--crf N] [--native] [-w N] [--no-cache]")
-    println("             [--variables JSON] [--variables-file path] [--quiet] [--json]")
+    println("             [--variables JSON] [--variables-file path] [--batch jobs.jsonl] [--quiet] [--json]")
     println("  arcamotion check <page.html> [--json]")
     println("  arcamotion snapshot <page.html> [--at 0,1,2] [-o out.png]")
+    println("  arcamotion sfx <list|gen> [preset] [-d sec] [-o sfx.wav]")
+    println("  arcamotion skills <list|install> [--agent all|claude|cursor|codex|antigravity|opencode|project]")
     println("  arcamotion cache <stats|clean> [dir or page.html]")
     println("  arcamotion doctor [--json]")
     println("  arcamotion --version")
@@ -62,6 +65,16 @@ fn print_subcmd_help(subcmd: string) needs { Stdio } {
         println("  clean   Delete all cached chunks and temp files in .arcamotion-cache")
         return
     }
+    if eq(subcmd, "skills") {
+        println("Usage: arcamotion skills <list|install> [--agent all|claude|cursor|codex|antigravity|opencode|project]")
+        println("  Installs the bundled 11-skill motion graphics collection into AI coding agents.")
+        return
+    }
+    if eq(subcmd, "sfx") {
+        println("Usage: arcamotion sfx <list|gen> [preset] [-d seconds] [-o out.wav]")
+        println("  Synthesizes 48kHz stereo procedural motion-graphics sound effects (whoosh, pop, impact, chime, riser, etc.).")
+        return
+    }
     if eq(subcmd, "doctor") {
         println("Usage: arcamotion doctor [--json]")
         println("  Checks raster backend, JavaScript engine, CPU cores, and ffmpeg availability.")
@@ -91,6 +104,42 @@ fn run_cache(action: string, target: string) -> i64 needs { Process, Stdio } {
     return 1
 }
 
+fn run_sfx(action: string, preset: string, dur: f64, out_path: string) -> i64 needs { Fs, Stdio } {
+    if eq(action, "list") || is_empty(action) {
+        println("ArcaMotion Procedural SFX Presets (48kHz Stereo 16-bit WAV):")
+        println("  whoosh      Cinematic swept bandpass air whoosh (transitions)")
+        println("  swoosh      Fast crisp UI whip/swoosh")
+        println("  pop         Snappy bubble/card pop")
+        println("  click       Crisp mechanical UI click")
+        println("  impact      Heavy cinematic hit + sub punch")
+        println("  subdrop     Deep downward 808/sub bass drop")
+        println("  chime       Warm major chord bell chime")
+        println("  shimmer     Sparkling staggered harmonic shimmer")
+        println("  riser       Tension-building pitch & filter sweep riser")
+        println("  pad         Warm ambient chord bed")
+        println("  glitch      Digital bit-gated glitch burst")
+        println("  typewriter  Crisp mechanical keystroke tick")
+        println("")
+        println("Usage:")
+        println("  arcamotion sfx gen whoosh -d 0.8 -o whoosh.wav")
+        println("  In HTML: <audio src=\"sfx:whoosh\" data-start=\"1.2\" data-duration=\"0.8\" data-fx=\"reverb=0.35\">")
+        return 0
+    }
+    if !eq(action, "gen") && !eq(action, "generate") {
+        println("error: unknown sfx action '" + action + "'. Use 'arcamotion sfx list' or 'arcamotion sfx gen <preset> -o out.wav'.")
+        return 1
+    }
+    let p = if is_empty(preset) { "whoosh" } else { preset }
+    let dest = if is_empty(out_path) { p + ".wav" } else { out_path }
+    let ok = generate_sfx(p, dur, "", dest)
+    if ok {
+        println("Generated SFX '" + p + "' (" + f64_to_str(dur) + "s, 48kHz stereo) -> " + dest)
+        return 0
+    }
+    println("error: failed to write SFX file: " + dest)
+    return 1
+}
+
 fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
     let cpus = cpu_count()
     let ff_ok = exec_status("ffmpeg -version >/dev/null 2>&1") == 0
@@ -111,10 +160,10 @@ fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
         let ff_s = if ff_ok { "true" } else { "false" }
         let js_s = if js_ok { "true" } else { "false" }
         let rs_s = if rast_ok { "true" } else { "false" }
-        println("{\"ok\":" + ok_s + ",\"version\":\"0.2.1\",\"arca\":\"0.2.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"jsc_backend\":\"" + jsc_info + "\",\"raster\":" + rs_s + ",\"raster_backend\":\"" + rast_info + "\",\"webgl2_backend\":\"" + gl_info + "\"}")
+        println("{\"ok\":" + ok_s + ",\"version\":\"0.3.0\",\"arca\":\"0.2.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"jsc_backend\":\"" + jsc_info + "\",\"raster\":" + rs_s + ",\"raster_backend\":\"" + rast_info + "\",\"webgl2_backend\":\"" + gl_info + "\"}")
     } else {
         println("arcamotion doctor")
-        println("  version:      0.2.1 (Arca 0.2.0)")
+        println("  version:      0.3.0 (Arca 0.2.0)")
         println("  cpu cores:    " + to_string(cpus))
         println("  raster:       " + (if rast_ok { "ok (" + rast_info + ")" } else { "FAILED (rebuild with C backend: arca build --backend=c -O3 -o build/arcamotion src/main.arca)" }))
         println("  webgl2:       " + gl_info)
@@ -139,11 +188,17 @@ fn main() -> i64 needs { Fs, Process, Stdio, Clock } {
         return 0
     }
     if eq(o.subcmd, "--version") || eq(o.subcmd, "-v") || eq(o.subcmd, "version") {
-        println("arcamotion 0.2.1 (Arca 0.2.0)")
+        println("arcamotion 0.3.0 (Arca 0.2.0)")
         return 0
     }
     if eq(o.subcmd, "doctor") {
         return run_doctor(o.as_json)
+    }
+    if eq(o.subcmd, "skills") {
+        return run_skills(o.sub_action, o.target_agent)
+    }
+    if eq(o.subcmd, "sfx") {
+        return run_sfx(o.sub_action, o.sfx_preset, o.sfx_dur, o.output)
     }
     if eq(o.subcmd, "cache") {
         return run_cache(o.sub_action, o.input)

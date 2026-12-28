@@ -3,7 +3,7 @@
 
 import { List } from "std/list"
 import {
-    is_empty, eq, starts_with, ends_with, rfind, sub, slice, len, find
+    is_empty, eq, starts_with, ends_with, rfind, sub, slice, len, find, lower, to_string
 } from "std/string"
 import { read_text, font_register, load_image, destroy, file_size, file_mtime_ms } from "raster"
 import { JsVm } from "jsc"
@@ -14,15 +14,18 @@ import { LayoutBox, compute_layout } from "@/dom/layout"
 import { paint_document } from "@/dom/paint"
 import { Scene } from "@/gfx/scene"
 import { js_boot, js_seek_and_apply, js_close } from "@/js/bridge"
+import { CaptionCue, load_doc_captions, paint_captions } from "@/sound/captions"
 
 export struct Page {
     doc: Document,
     sheet: Stylesheet,
     base_styles: List<ComputedStyle>,
+    captions: List<CaptionCue>,
     vm: JsVm,
     has_scripts: bool,
     js_errors: List<string>,
     quiet_js: bool,
+    alpha_bg: bool,
     source_hash: i64,
     width: i64,
     height: i64,
@@ -58,7 +61,8 @@ fn hash_asset_stat(h0: i64, path: string) -> i64 needs { Fs } {
 }
 
 export fn resolve_html_path(input_path: string) -> string {
-    if ends_with(input_path, ".html") || ends_with(input_path, ".htm") {
+    let lp = lower(input_path)
+    if ends_with(lp, ".html") || ends_with(lp, ".htm") || ends_with(lp, ".svg") || ends_with(lp, ".json") {
         return input_path
     }
     return input_path + "/index.html"
@@ -76,15 +80,31 @@ fn resolve_asset(base_dir: string, rel: string) -> string {
     return base_dir + "/" + clean
 }
 
-/// Open an HTML page (or folder containing `index.html`), register `@font-face`, preload `<img>`, and boot JS if scripts exist.
+/// Open an HTML, standalone SVG (FFrames), or Lottie JSON composition.
 export fn page_open_ex(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string, quiet_js: bool) -> Page needs { Fs, Stdio } {
     let html_path = resolve_html_path(input_path)
     let base_dir = dirname_of(html_path)
-    let html = read_text(html_path)
+    let raw_src = read_text(html_path)
+    let lp = lower(html_path)
+    let html = if ends_with(lp, ".svg") {
+        // Standalone FFrames / SVG2 entry: wrap into deterministic 100% viewport HTML host
+        "<!doctype html><html><head><style>*{margin:0;padding:0}html,body{width:100%;height:100%;overflow:hidden;background:transparent}svg{display:block;width:100%;height:100%}</style></head><body>"
+        + "<div data-composition-id=\"svg\" data-width=\"1920\" data-height=\"1080\" data-fps=\"30\" data-duration=\"5\" style=\"width:100%;height:100%\">"
+        + raw_src + "</div></body></html>"
+    } else if ends_with(lp, ".json") {
+        // Standalone Lottie v5 JSON entry
+        "<!doctype html><html><head><style>*{margin:0;padding:0}html,body{width:1920px;height:1080px;overflow:hidden;background:#0b0b12}</style></head><body>"
+        + "<div id=\"root\" data-composition-id=\"lottie\" data-width=\"1920\" data-height=\"1080\" data-fps=\"30\" data-duration=\"5\">"
+        + "<canvas id=\"lottie_cv\" width=\"1920\" height=\"1080\" style=\"position:absolute;left:0;top:0;width:1920px;height:1080px\"></canvas></div>"
+        + "<script>window.__arca_lottie_mount(document.getElementById('lottie_cv'), " + raw_src + ");</script></body></html>"
+    } else {
+        raw_src
+    }
     let mut src_hash: i64 = 1469598103934665603
-    src_hash = hash_full_str(src_hash, html)
+    src_hash = hash_full_str(src_hash, raw_src)
     src_hash = hash_full_str(src_hash, vars_json)
     let mut doc = parse_html(html, base_dir)
+    let captions = load_doc_captions(doc)
 
     // Load linked external stylesheets
     let mut all_css = doc.css_raw
@@ -170,10 +190,12 @@ export fn page_open_ex(input_path: string, width_override: i64, height_override:
         doc: doc,
         sheet: sheet,
         base_styles: base_styles,
+        captions: captions,
         vm: vm,
         has_scripts: has_scripts,
         js_errors: js_errors,
         quiet_js: quiet_js,
+        alpha_bg: false,
         source_hash: src_hash,
         width: w,
         height: h,
@@ -203,7 +225,12 @@ export fn page_scene_at(p: Page, time_sec: f64) -> Scene needs { Fs, Process, St
     let vh = to_f64(p.height)
     let styles = compute_frame_styles(p.doc, p.sheet, p.base_styles, time_sec, vw, vh)
     let boxes = compute_layout(p.doc, styles, vw, vh)
-    return paint_document(p.doc, styles, boxes, p.width, p.height, time_sec)
+    let mut sc = paint_document(p.doc, styles, boxes, p.width, p.height, time_sec)
+    if p.alpha_bg { sc.bg_rgba = 0 }
+    if p.captions.len() > 0 {
+        paint_captions(sc, p.captions, time_sec, p.width, p.height)
+    }
+    return sc
 }
 
 export fn page_close(p: Page) needs { Stdio } {

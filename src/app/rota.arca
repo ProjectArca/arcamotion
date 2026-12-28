@@ -2,12 +2,12 @@
 
 import { List } from "std/list"
 import {
-    is_empty, eq, trim, split, split_count, to_string, ends_with, starts_with
+    is_empty, eq, trim, split, split_count, to_string, ends_with, starts_with, slice, find, sub
 } from "std/string"
 import {
-    create, destroy, save_png, pipe_open, pipe_write_yuv420, pipe_close,
-    spawn_worker, wait_worker, exec_status, self_exe, mkdir_p, write_text,
-    monotonic_ms, file_size
+    create, destroy, save_png, pipe_open, pipe_write_rgba, pipe_write_yuv420, pipe_close,
+    spawn_worker, wait_worker, exec_status, self_exe, mkdir_p, read_text, write_text,
+    monotonic_ms, file_size, generate_sfx
 } from "raster"
 import { RenderOpts } from "@/app/args"
 import { build_ffmpeg_pipe_cmd } from "@/app/codec"
@@ -21,7 +21,7 @@ import { FrameCache, cache_new, cache_can_reuse, cache_record_drawn, cache_recor
 import { mp4_create, mp4_push_frame, mp4_finish } from "@/h264/encoder"
 import { AudioTrack, discover_audio_tracks } from "@/sound/mixer"
 
-fn build_audio_mux_cmd(video_in: string, is_concat: bool, tracks: List<AudioTrack>, base_dir: string, out_path: string) -> string {
+fn build_audio_mux_cmd(video_in: string, is_concat: bool, tracks: List<AudioTrack>, base_dir: string, out_path: string, tmp_dir: string) -> string needs { Fs, Stdio } {
     let nt = tracks.len()
     let mut cmd = if is_concat {
         "ffmpeg -y -loglevel error -f concat -safe 0 -i \"" + video_in + "\""
@@ -31,7 +31,15 @@ fn build_audio_mux_cmd(video_in: string, is_concat: bool, tracks: List<AudioTrac
     let mut i: i64 = 0
     while i < nt {
         let tr = tracks.get(i)
-        let apath = if starts_with(tr.src, "/") { tr.src } else { base_dir + "/" + tr.src }
+        let mut apath = if starts_with(tr.src, "/") { tr.src } else { base_dir + "/" + tr.src }
+        if starts_with(tr.src, "sfx:") {
+            let preset = slice(tr.src, 4)
+            mkdir_p(tmp_dir)
+            apath = tmp_dir + "/sfx_" + preset + "_" + to_string(i) + ".wav"
+            let dur = if tr.duration_sec > 0.05 { tr.duration_sec } else { 0.8 }
+            let _ok = generate_sfx(preset, dur, tr.fx, apath)
+        }
+        if tr.loop_track { cmd = cmd + " -stream_loop -1" }
         cmd = cmd + " -i \"" + apath + "\""
         i = i + 1
     }
@@ -45,7 +53,19 @@ fn build_audio_mux_cmd(video_in: string, is_concat: bool, tracks: List<AudioTrac
         let vol = f64_to_str(tr.volume)
         let lbl = "[a" + idx + "]"
         if k > 0 { fc = fc + ";" }
-        fc = fc + "[" + idx + ":a]adelay=" + ms + "|" + ms + ",volume=" + vol + lbl
+        let mut chain = "[" + idx + ":a]"
+        if tr.trim_start > 0.0 || tr.trim_end > 0.0 {
+            chain = chain + "atrim=start=" + f64_to_str(tr.trim_start)
+            if tr.trim_end > tr.trim_start { chain = chain + ":end=" + f64_to_str(tr.trim_end) }
+            chain = chain + ",asetpts=PTS-STARTPTS,"
+        }
+        if tr.fade_in > 0.0 {
+            chain = chain + "afade=t=in:st=0:d=" + f64_to_str(tr.fade_in) + ","
+        }
+        if tr.fade_out > 0.0 && tr.duration_sec > tr.fade_out {
+            chain = chain + "afade=t=out:st=" + f64_to_str(tr.duration_sec - tr.fade_out) + ":d=" + f64_to_str(tr.fade_out) + ","
+        }
+        fc = fc + chain + "adelay=" + ms + "|" + ms + ",volume=" + vol + lbl
         mix_ins = mix_ins + lbl
         k = k + 1
     }
@@ -71,7 +91,8 @@ fn pad6(n: i64) -> string {
 /// Render a contiguous range of frames `[f_start, f_end)` into `out_path` (either single-process or as a `piece` worker).
 /// Runs with `quiet_js = true` because `run_render` already reports unique JS errors once before dispatching chunks.
 export fn render_range(o: RenderOpts, f_start: i64, f_end: i64, out_path: string, enc_threads: i64) -> i64 needs { Fs, Process, Stdio, Clock } {
-    let p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, true)
+    let mut p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, true)
+    p.alpha_bg = o.alpha
     let w = p.width
     let h = p.height
     let fps = p.fps
@@ -140,7 +161,11 @@ export fn render_range(o: RenderOpts, f_start: i64, f_end: i64, out_path: string
         } else {
             fcache = cache_record_reused(fcache)
         }
-        pipe_write_yuv420(pipe, buf)
+        if o.alpha {
+            pipe_write_rgba(pipe, buf)
+        } else {
+            pipe_write_yuv420(pipe, buf)
+        }
         fi = fi + 1
     }
 
@@ -150,12 +175,52 @@ export fn render_range(o: RenderOpts, f_start: i64, f_end: i64, out_path: string
     return rc
 }
 
+fn run_batch(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
+    let raw = read_text(o.batch_file)
+    if is_empty(raw) {
+        println("error: batch file empty or not found: " + o.batch_file)
+        return 1
+    }
+    let exe = self_exe()
+    let lines = split_count(raw, "\n")
+    let mut i: i64 = 0
+    let mut ran: i64 = 0
+    let mut failed: i64 = 0
+    while i < lines {
+        let ln = trim(split(raw, "\n", i))
+        if !is_empty(ln) && starts_with(ln, "{") {
+            let op = find(ln, "\"output\"")
+            let mut out_f = "batch_" + to_string(ran) + "." + o.format
+            if op >= 0 {
+                let col = find(slice(ln, op + 8), ":")
+                if col >= 0 {
+                    let after = trim(slice(ln, op + 8 + col + 1))
+                    if starts_with(after, "\"") {
+                        let eq_q = find(slice(after, 1), "\"")
+                        if eq_q > 0 { out_f = sub(after, 1, 1 + eq_q) }
+                    }
+                }
+            }
+            let cmd = "\"" + exe + "\" render \"" + o.input + "\" -o \"" + out_f + "\" -q " + o.quality + " --format " + o.format + " --variables '" + ln + "'"
+            let rc = exec_status(cmd)
+            if rc != 0 { failed = failed + 1 }
+            ran = ran + 1
+        }
+        i = i + 1
+    }
+    println("Batch complete: " + to_string(ran) + " job(s), " + to_string(failed) + " failed")
+    return if failed == 0 { 0 } else { 1 }
+}
+
 /// Top-level `render` orchestrator: decides between fast single-process render and
 /// multi-core parallel `rota` chunk rendering + `shelf` incremental piece cache!
 export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
     if is_empty(o.input) {
-        println("error: missing input HTML file or folder. Run 'arcamotion render --help'.")
+        println("error: missing input HTML/SVG/JSON file or folder. Run 'arcamotion render --help'.")
         return 1
+    }
+    if !is_empty(o.batch_file) {
+        return run_batch(o)
     }
     let html_check = resolve_html_path(o.input)
     if file_size(html_check) < 0 {
@@ -187,7 +252,8 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
         let vid_target = if has_audio { o.output + ".vid_tmp.mp4" } else { o.output }
         let mut rc = render_range(o, f_start, f_end, vid_target, o.workers)
         if rc == 0 && has_audio {
-            let mux_cmd = build_audio_mux_cmd(vid_target, false, audio_tracks, base_dir, o.output)
+            let sdir_tmp = shelf_dir(base_dir)
+            let mux_cmd = build_audio_mux_cmd(vid_target, false, audio_tracks, base_dir, o.output, sdir_tmp)
             rc = exec_status(mux_cmd)
             let _rm = exec_status("rm -f \"" + vid_target + "\"")
         }
@@ -261,6 +327,7 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
                 + " --format " + o.format
                 + " --codec " + o.codec
             if o.crf >= 0 { cmd = cmd + " --crf " + to_string(o.crf) }
+            if o.alpha { cmd = cmd + " --alpha" }
             if !is_empty(o.vars_json) { cmd = cmd + " --variables '" + o.vars_json + "'" }
             let pid = spawn_worker(cmd)
             pids.push(pid)
@@ -290,7 +357,7 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
     }
     write_text(list_path, list_body)
     let concat_cmd = if audio_tracks.len() > 0 && eq(o.format, "mp4") {
-        build_audio_mux_cmd(list_path, true, audio_tracks, base_dir, o.output)
+        build_audio_mux_cmd(list_path, true, audio_tracks, base_dir, o.output, sdir)
     } else {
         "ffmpeg -y -loglevel error -f concat -safe 0 -i \"" + list_path + "\" -c copy -movflags +faststart \"" + o.output + "\""
     }

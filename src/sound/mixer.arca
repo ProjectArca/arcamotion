@@ -1,7 +1,7 @@
 /// Pure-Arca 48kHz Stereo 16-bit PCM WAV Synthesizer & Multi-Track Audio Mixer.
 
 import { List } from "std/list"
-import { eq, is_empty, starts_with, slice } from "std/string"
+import { eq, is_empty, starts_with, contains, slice } from "std/string"
 import {
     bin_create, bin_push_u16_le, bin_push_u32_le, bin_push_str,
     bin_write_file, bin_destroy
@@ -12,27 +12,47 @@ export struct AudioTrack {
     src: string,
     start_sec: f64,
     duration_sec: f64,
-    volume: f64
+    trim_start: f64,
+    trim_end: f64,
+    fade_in: f64,
+    fade_out: f64,
+    volume: f64,
+    loop_track: bool,
+    fx: string
 }
 
-/// Discover `<audio>` tracks in a HyperFrames HTML document.
+/// Discover `<audio>` (and unmuted `<video>`) tracks in a composition, including procedural `sfx:<preset>` sources.
 export fn discover_audio_tracks(doc: Document) -> List<AudioTrack> {
     let tracks = List<AudioTrack>.new()
     let n = doc.nodes.len()
     let mut i: i64 = 0
     while i < n {
         let nd = doc.nodes.get(i)
-        if !nd.is_text && eq(nd.tag, "audio") {
+        if !nd.is_text && (eq(nd.tag, "audio") || eq(nd.tag, "video")) {
+            let muted = get_attr(nd.attrs, "muted")
+            let is_muted = eq(nd.tag, "video") && (contains(nd.attrs, "muted") && !eq(muted, "false"))
             let src = get_attr(nd.attrs, "src")
-            if !is_empty(src) {
+            if !is_muted && !is_empty(src) {
                 let st_a = get_attr(nd.attrs, "data-start")
                 let du_a = get_attr(nd.attrs, "data-duration")
+                let ts_a = get_attr(nd.attrs, "data-trim-start")
+                let te_a = get_attr(nd.attrs, "data-trim-end")
+                let fi_a = get_attr(nd.attrs, "data-fade-in")
+                let fo_a = get_attr(nd.attrs, "data-fade-out")
                 let vol_a = get_attr(nd.attrs, "data-volume")
+                let lp_a = get_attr(nd.attrs, "data-loop")
+                let fx_a = get_attr(nd.attrs, "data-fx")
                 tracks.push(AudioTrack {
                     src: src,
                     start_sec: if !is_empty(st_a) { parse_f64(st_a) } else { 0.0 },
                     duration_sec: if !is_empty(du_a) { parse_f64(du_a) } else { doc.duration },
-                    volume: if !is_empty(vol_a) { parse_f64(vol_a) } else { 1.0 }
+                    trim_start: if !is_empty(ts_a) { parse_f64(ts_a) } else { 0.0 },
+                    trim_end: if !is_empty(te_a) { parse_f64(te_a) } else { 0.0 },
+                    fade_in: if !is_empty(fi_a) { parse_f64(fi_a) } else { 0.0 },
+                    fade_out: if !is_empty(fo_a) { parse_f64(fo_a) } else { 0.0 },
+                    volume: if !is_empty(vol_a) { parse_f64(vol_a) } else { 1.0 },
+                    loop_track: eq(lp_a, "true") || eq(lp_a, "1") || contains(nd.attrs, "loop"),
+                    fx: fx_a
                 })
             }
         }

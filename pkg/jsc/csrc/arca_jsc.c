@@ -123,6 +123,7 @@ extern void arca_gl_cmd_bytes(int64_t gl_h, const char *op, int64_t a0, int64_t 
 extern int64_t arca_gl_tex_image_file(int64_t gl_h, int64_t target, int64_t level, int64_t int_fmt, int64_t fmt, const char *path);
 extern int64_t arca_gl_tex_image_canvas2d(int64_t gl_h, int64_t target, int64_t level, int64_t int_fmt, int64_t fmt, int64_t w, int64_t h, const char *cmds);
 extern int64_t arca_gl_readback(int64_t gl_h);
+extern const char *arca_sound_audio_peaks(const char *path, int64_t buckets);
 
 static const char *jsc_find_base_dir(JSContextRef ctx) {
     JSGlobalContextRef gctx = JSContextGetGlobalContext(ctx);
@@ -268,6 +269,22 @@ static JSValueRef jsc_cb_gl_readback(JSContextRef ctx, JSObjectRef fn, JSObjectR
     return JSValueMakeNumber(ctx, (double)arca_gl_readback(h));
 }
 
+static JSValueRef jsc_cb_audio_peaks(JSContextRef ctx, JSObjectRef fn, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *exc) {
+    (void)fn; (void)self; (void)exc;
+    if (argc < 1) return JSValueMakeString(ctx, JSStringCreateWithUTF8CString(""));
+    char rel[PATH_MAX]; jsc_to_cstr(ctx, argv[0], rel, sizeof(rel));
+    int64_t buckets = argc > 1 ? (int64_t)JSValueToNumber(ctx, argv[1], NULL) : 64;
+    const char *base = jsc_find_base_dir(ctx);
+    char full[PATH_MAX];
+    if (rel[0] == '/' || !base[0]) snprintf(full, sizeof(full), "%s", rel);
+    else snprintf(full, sizeof(full), "%s/%s", base, (rel[0]=='.'&&rel[1]=='/') ? rel+2 : rel);
+    const char *csv = arca_sound_audio_peaks(full, buckets);
+    JSStringRef s = JSStringCreateWithUTF8CString(csv ? csv : "");
+    JSValueRef v = JSValueMakeString(ctx, s);
+    JSStringRelease(s);
+    return v;
+}
+
 static JSValueRef jsc_cb_gc(JSContextRef ctx, JSObjectRef fn, JSObjectRef self,
                             size_t argc, const JSValueRef argv[], JSValueRef *exc) {
     (void)fn; (void)self; (void)argc; (void)argv; (void)exc;
@@ -323,9 +340,10 @@ int64_t arca_jsc_create(void) {
                 {"__arca_gl_bytes", jsc_cb_gl_bytes},
                 {"__arca_gl_tex_file", jsc_cb_gl_tex_file},
                 {"__arca_gl_tex_c2d", jsc_cb_gl_tex_c2d},
-                {"__arca_gl_readback", jsc_cb_gl_readback}
+                {"__arca_gl_readback", jsc_cb_gl_readback},
+                {"__arca_audio_peaks_csv", jsc_cb_audio_peaks}
             };
-            for (int gf = 0; gf < 9; gf++) {
+            for (int gf = 0; gf < 10; gf++) {
                 JSStringRef k = JSStringCreateWithUTF8CString(gl_fns[gf].name);
                 JSObjectRef f = JSObjectMakeFunctionWithCallback(ctx, k, gl_fns[gf].cb);
                 JSObjectSetProperty(ctx, global, k, f, kJSPropertyAttributeNone, NULL);
