@@ -30,6 +30,10 @@ extern fn arca_raster_blur(h: i64, radius: f64)
 extern fn arca_raster_backdrop_blur_rrect(h: i64, x: f64, y: f64, w: f64, hh: f64, radius: f64, blur_r: f64)
 extern fn arca_raster_blur_layer_begin(dst_h: i64, x: f64, y: f64, w: f64, hh: f64, blur_r: f64) -> i64
 extern fn arca_raster_blur_layer_end(layer_h: i64) -> i64
+extern fn arca_raster_svg_filter_begin(dst_h: i64, x: f64, y: f64, w: f64, hh: f64) -> i64
+extern fn arca_raster_svg_filter_end(layer_h: i64, ops_spec: string) -> i64
+extern fn arca_raster_layer3d_begin(dst_h: i64, x: f64, y: f64, w: f64, hh: f64) -> i64
+extern fn arca_raster_layer3d_end(layer_h: i64, persp: f64, px: f64, py: f64, ox: f64, oy: f64, tx: f64, ty: f64, tz: f64, rx_rad: f64, ry_rad: f64, rz_rad: f64, sx: f64, sy: f64, hide_backface: i64) -> i64
 extern fn arca_raster_color_filter(h: i64, brightness: f64, contrast: f64, saturate: f64, grayscale: f64, invert: f64)
 extern fn arca_raster_grain(h: i64, seed: i64, intensity: f64)
 extern fn arca_raster_blit(dst_h: i64, src_h: i64, dx: f64, dy: f64, dw: f64, dh: f64, alpha: f64, blend_mode: i64)
@@ -121,6 +125,10 @@ export fn blur(h: i64, radius: f64) needs { Stdio } { arca_raster_blur(h, radius
 export fn backdrop_blur_rrect(h: i64, x: f64, y: f64, w: f64, hh: f64, radius: f64, blur_r: f64) needs { Stdio } { arca_raster_backdrop_blur_rrect(h, x, y, w, hh, radius, blur_r) }
 export fn blur_layer_begin(dst_h: i64, x: f64, y: f64, w: f64, hh: f64, blur_r: f64) -> i64 needs { Stdio } { return arca_raster_blur_layer_begin(dst_h, x, y, w, hh, blur_r) }
 export fn blur_layer_end(layer_h: i64) -> i64 needs { Stdio } { return arca_raster_blur_layer_end(layer_h) }
+export fn svg_filter_begin(dst_h: i64, x: f64, y: f64, w: f64, hh: f64) -> i64 needs { Stdio } { return arca_raster_svg_filter_begin(dst_h, x, y, w, hh) }
+export fn svg_filter_end(layer_h: i64, ops_spec: string) -> i64 needs { Stdio } { return arca_raster_svg_filter_end(layer_h, ops_spec) }
+export fn layer3d_begin(dst_h: i64, x: f64, y: f64, w: f64, hh: f64) -> i64 needs { Stdio } { return arca_raster_layer3d_begin(dst_h, x, y, w, hh) }
+export fn layer3d_end(layer_h: i64, persp: f64, px: f64, py: f64, ox: f64, oy: f64, tx: f64, ty: f64, tz: f64, rx_rad: f64, ry_rad: f64, rz_rad: f64, sx: f64, sy: f64, hide_backface: i64) -> i64 needs { Stdio } { return arca_raster_layer3d_end(layer_h, persp, px, py, ox, oy, tx, ty, tz, rx_rad, ry_rad, rz_rad, sx, sy, hide_backface) }
 export fn color_filter(h: i64, brightness: f64, contrast: f64, saturate: f64, grayscale: f64, invert: f64) needs { Stdio } { arca_raster_color_filter(h, brightness, contrast, saturate, grayscale, invert) }
 export fn grain(h: i64, seed: i64, intensity: f64) needs { Stdio } { arca_raster_grain(h, seed, intensity) }
 export fn blit(dst_h: i64, src_h: i64, dx: f64, dy: f64, dw: f64, dh: f64, alpha: f64, blend_mode: i64) needs { Stdio } { arca_raster_blit(dst_h, src_h, dx, dy, dw, dh, alpha, blend_mode) }

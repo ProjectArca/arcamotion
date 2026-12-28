@@ -1,13 +1,15 @@
 /// Executes a pure-Arca `Scene` display list onto a `pkg/raster` ARM64 NEON `PixelBuf`.
 
 import { List } from "std/list"
+import { split } from "std/string"
 import {
     reset_state, clear, fill_rect, fill_rrect, stroke_rrect,
     fill_gradient_linear, fill_gradient_radial, fill_circle, stroke_circle,
     draw_line, font_draw, path_begin, path_svg_d, path_fill, path_stroke,
     blit, blit_subrect, fill_border_sides, exec_canvas_cmds, box_shadow, save, restore, clip_rect,
     translate, scale, rotate, mul_alpha, set_blend, blur, color_filter, grain,
-    backdrop_blur_rrect, blur_layer_begin, blur_layer_end
+    backdrop_blur_rrect, blur_layer_begin, blur_layer_end,
+    svg_filter_begin, svg_filter_end, layer3d_begin, layer3d_end
 } from "raster"
 import {
     Scene, DrawOp,
@@ -16,7 +18,8 @@ import {
     OP_SVG_PATH_FILL, OP_SVG_PATH_STROKE, OP_IMAGE, OP_CANVAS, OP_SHADOW,
     OP_SAVE, OP_RESTORE, OP_CLIP, OP_TRANSLATE, OP_SCALE, OP_ROTATE,
     OP_ALPHA, OP_BLEND, OP_BLUR, OP_COLOR_FILTER, OP_GRAIN,
-    OP_BACKDROP_BLUR, OP_BLUR_BEGIN, OP_BLUR_END, OP_IMAGE_SUBRECT, OP_BORDER_SIDES
+    OP_BACKDROP_BLUR, OP_BLUR_BEGIN, OP_BLUR_END, OP_IMAGE_SUBRECT, OP_BORDER_SIDES,
+    OP_SVG_FILTER_BEGIN, OP_SVG_FILTER_END, OP_LAYER3D_BEGIN, OP_LAYER3D_END
 } from "@/gfx/scene"
 
 export fn execute_scene(root_buf: i64, scene: Scene) needs { Stdio } {
@@ -106,6 +109,33 @@ export fn execute_scene(root_buf: i64, scene: Scene) needs { Stdio } {
         } else if k == OP_BORDER_SIDES() {
             let cl = to_i64(parse_f64(op.s0))
             fill_border_sides(buf, op.x, op.y, op.w, op.h, op.p0, op.p1, op.p2, op.p3, op.rgba, op.i0, op.i1, cl)
+        } else if k == OP_SVG_FILTER_BEGIN() {
+            let lh = svg_filter_begin(buf, op.x, op.y, op.w, op.h)
+            if lh > 0 { buf_stack.push(buf); buf = lh } else { buf_stack.push(0) }
+        } else if k == OP_SVG_FILTER_END() {
+            if buf_stack.len() > 0 {
+                let prev = buf_stack.pop()
+                if prev > 0 {
+                    let _dst = svg_filter_end(buf, op.s0)
+                    buf = prev
+                }
+            }
+        } else if k == OP_LAYER3D_BEGIN() {
+            let lh = layer3d_begin(buf, op.x, op.y, op.w, op.h)
+            if lh > 0 { buf_stack.push(buf); buf = lh } else { buf_stack.push(0) }
+        } else if k == OP_LAYER3D_END() {
+            if buf_stack.len() > 0 {
+                let prev = buf_stack.pop()
+                if prev > 0 {
+                    let ox = parse_f64(split(op.s0, ",", 0))
+                    let oy = parse_f64(split(op.s0, ",", 1))
+                    let tx = parse_f64(split(op.s0, ",", 2))
+                    let ty = parse_f64(split(op.s0, ",", 3))
+                    let sy = parse_f64(split(op.s0, ",", 4))
+                    let _dst = layer3d_end(buf, op.x, op.y, op.w, ox, oy, tx, ty, op.h, op.p0, op.p1, op.p2, op.p3, sy, op.i0)
+                    buf = prev
+                }
+            }
         }
         i = i + 1
     }

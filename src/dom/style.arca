@@ -61,10 +61,16 @@ export struct ComputedStyle {
     overflow_hidden: bool,
     visibility_hidden: bool,
     mix_blend: i64,
-    tx: f64, ty: f64,
+    tx: f64, ty: f64, tz: f64,
     tx_pct: f64, ty_pct: f64,
     sx: f64, sy: f64,
     rot_rad: f64,
+    rot_x_rad: f64,
+    rot_y_rad: f64,
+    perspective: f64,
+    persp_ox: f64, persp_oy: f64,
+    backface_hidden: bool,
+    preserve_3d: bool,
     orig_x: f64, orig_y: f64,
     orig_x_pct: bool, orig_y_pct: bool,
     has_clip_inset: bool,
@@ -141,10 +147,16 @@ export fn default_style(tag: string) -> ComputedStyle {
         overflow_hidden: false,
         visibility_hidden: false,
         mix_blend: 0,
-        tx: 0.0, ty: 0.0,
+        tx: 0.0, ty: 0.0, tz: 0.0,
         tx_pct: 0.0, ty_pct: 0.0,
         sx: 1.0, sy: 1.0,
         rot_rad: 0.0,
+        rot_x_rad: 0.0,
+        rot_y_rad: 0.0,
+        perspective: 0.0,
+        persp_ox: 0.5, persp_oy: 0.5,
+        backface_hidden: false,
+        preserve_3d: false,
         orig_x: 0.5, orig_y: 0.5,
         orig_x_pct: true, orig_y_pct: true,
         has_clip_inset: false,
@@ -254,10 +266,21 @@ fn match_selector(doc: Document, nid: i64, selector: string) -> bool {
     return true
 }
 
+fn parse_angle_rad(fargs: string) -> f64 {
+    let s = lower(trim(fargs))
+    if ends_with(s, "deg") {
+        return parse_f64(sub(s, 0, len(s) - 3)) * 3.141592653589793 / 180.0
+    }
+    if ends_with(s, "turn") {
+        return parse_f64(sub(s, 0, len(s) - 4)) * 6.283185307179586
+    }
+    return parse_f64(s)
+}
+
 fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> ComputedStyle {
     let mut out = st
-    out.tx = 0.0; out.ty = 0.0; out.tx_pct = 0.0; out.ty_pct = 0.0
-    out.sx = 1.0; out.sy = 1.0; out.rot_rad = 0.0
+    out.tx = 0.0; out.ty = 0.0; out.tz = 0.0; out.tx_pct = 0.0; out.ty_pct = 0.0
+    out.sx = 1.0; out.sy = 1.0; out.rot_rad = 0.0; out.rot_x_rad = 0.0; out.rot_y_rad = 0.0
     let s = lower(trim(raw))
     if is_empty(s) || eq(s, "none") {
         return out
@@ -272,7 +295,9 @@ fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> Com
         let fname = trim(sub(s, i, lp))
         let fargs = trim(sub(s, lp + 1, rp))
         i = rp + 1
-        if eq(fname, "translatex") {
+        if eq(fname, "perspective") {
+            out.perspective = parse_length(fargs, vw, vw, vh, out.font_size)
+        } else if eq(fname, "translatex") {
             if ends_with(fargs, "%") {
                 out.tx_pct = out.tx_pct + parse_f64(sub(fargs, 0, len(fargs) - 1)) / 100.0
             } else {
@@ -284,6 +309,8 @@ fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> Com
             } else {
                 out.ty = out.ty + parse_length(fargs, vh, vw, vh, out.font_size)
             }
+        } else if eq(fname, "translatez") {
+            out.tz = out.tz + parse_length(fargs, vw, vw, vh, out.font_size)
         } else if eq(fname, "translate") || eq(fname, "translate3d") {
             let ax = trim(split(fargs, ",", 0))
             if ends_with(ax, "%") {
@@ -299,7 +326,10 @@ fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> Com
                     out.ty = out.ty + parse_length(ay, vh, vw, vh, out.font_size)
                 }
             }
-        } else if eq(fname, "scale") {
+            if split_count(fargs, ",") >= 3 {
+                out.tz = out.tz + parse_length(trim(split(fargs, ",", 2)), vw, vw, vh, out.font_size)
+            }
+        } else if eq(fname, "scale") || eq(fname, "scale3d") {
             let sx = parse_f64(trim(split(fargs, ",", 0)))
             let sy = if split_count(fargs, ",") >= 2 { parse_f64(trim(split(fargs, ",", 1))) } else { sx }
             out.sx = out.sx * sx
@@ -309,15 +339,11 @@ fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> Com
         } else if eq(fname, "scaley") {
             out.sy = out.sy * parse_f64(fargs)
         } else if eq(fname, "rotate") || eq(fname, "rotatez") {
-            let mut rad = 0.0
-            if ends_with(fargs, "deg") {
-                rad = parse_f64(sub(fargs, 0, len(fargs) - 3)) * 3.141592653589793 / 180.0
-            } else if ends_with(fargs, "turn") {
-                rad = parse_f64(sub(fargs, 0, len(fargs) - 4)) * 6.283185307179586
-            } else {
-                rad = parse_f64(fargs)
-            }
-            out.rot_rad = out.rot_rad + rad
+            out.rot_rad = out.rot_rad + parse_angle_rad(fargs)
+        } else if eq(fname, "rotatex") {
+            out.rot_x_rad = out.rot_x_rad + parse_angle_rad(fargs)
+        } else if eq(fname, "rotatey") {
+            out.rot_y_rad = out.rot_y_rad + parse_angle_rad(fargs)
         }
     }
     return out
@@ -727,6 +753,21 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
     else if eq(prop, "transform") {
         out = parse_transform_into(out, val, vw, vh)
     }
+    else if eq(prop, "perspective") {
+        out.perspective = if eq(vl, "none") { 0.0 } else { parse_length(val, vw, vw, vh, out.font_size) }
+    }
+    else if eq(prop, "perspective-origin") {
+        let mut s = trim(val)
+        while contains(s, "  ") { s = replace(s, "  ", " ") }
+        if split_count(s, " ") >= 1 { out.persp_ox = parse_length(split(s, " ", 0), vw, vw, vh, out.font_size) }
+        if split_count(s, " ") >= 2 { out.persp_oy = parse_length(split(s, " ", 1), vh, vw, vh, out.font_size) }
+    }
+    else if eq(prop, "backface-visibility") {
+        out.backface_hidden = eq(vl, "hidden")
+    }
+    else if eq(prop, "transform-style") {
+        out.preserve_3d = eq(vl, "preserve-3d")
+    }
     else if eq(prop, "transform-origin") {
         let mut s = trim(val)
         while contains(s, "  ") { s = replace(s, "  ", " ") }
@@ -1007,7 +1048,7 @@ export fn is_supported_css_prop(prop_raw: string) -> bool {
     if eq(p, "font") || eq(p, "font-family") || eq(p, "font-size") || eq(p, "font-weight") || eq(p, "line-height") || eq(p, "letter-spacing") || eq(p, "text-align") || eq(p, "text-transform") || eq(p, "white-space") { return true }
     if eq(p, "border") || eq(p, "border-top") || eq(p, "border-right") || eq(p, "border-bottom") || eq(p, "border-left") || eq(p, "border-width") || eq(p, "border-color") || eq(p, "border-radius") { return true }
     if eq(p, "opacity") || eq(p, "z-index") || eq(p, "overflow") || eq(p, "overflow-x") || eq(p, "overflow-y") || eq(p, "visibility") { return true }
-    if eq(p, "mix-blend-mode") || eq(p, "transform") || eq(p, "transform-origin") || eq(p, "clip-path") || eq(p, "box-shadow") || eq(p, "filter") || eq(p, "backdrop-filter") || eq(p, "-webkit-backdrop-filter") { return true }
+    if eq(p, "mix-blend-mode") || eq(p, "transform") || eq(p, "transform-origin") || eq(p, "perspective") || eq(p, "perspective-origin") || eq(p, "transform-style") || eq(p, "backface-visibility") || eq(p, "clip-path") || eq(p, "box-shadow") || eq(p, "filter") || eq(p, "backdrop-filter") || eq(p, "-webkit-backdrop-filter") { return true }
     if eq(p, "animation") || eq(p, "animation-name") || eq(p, "animation-duration") || eq(p, "animation-delay") || eq(p, "animation-timing-function") { return true }
     return false
 }

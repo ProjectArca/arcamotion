@@ -157,6 +157,10 @@ export fn js_apply_diff(doc: Document, diff: string, js_errors: List<string>, qu
                         } else if nid >= 0 && nid < doc.nodes.len() {
                             let mut nd = doc.nodes.get(nid)
                             if eq(kind, "S") {
+                                if !is_empty(nd.style_inline) {
+                                    nd.style_inline = ""
+                                    need_restyle = true
+                                }
                                 nd.style_js = unesc_diff(payload)
                                 doc.nodes.set(nid, nd)
                             } else if eq(kind, "T") {

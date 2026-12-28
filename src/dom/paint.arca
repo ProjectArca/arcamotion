@@ -14,7 +14,9 @@ import {
     push_image, push_image_subrect, push_border_sides, push_canvas, push_shadow, push_save, push_restore,
     push_clip, push_translate, push_scale, push_rotate, push_alpha,
     push_blend, push_blur, push_color_filter,
-    push_backdrop_blur, push_blur_begin, push_blur_end
+    push_backdrop_blur, push_blur_begin, push_blur_end,
+    push_svg_filter_begin, push_svg_filter_end,
+    push_layer3d_begin, push_layer3d_end
 } from "@/gfx/scene"
 import { Document, DomNode, get_attr, node_direct_text, find_tag } from "@/dom/html"
 import { ComputedStyle } from "@/dom/style"
@@ -33,12 +35,133 @@ fn norm_svg_args(raw: string) -> string {
     return s
 }
 
+fn find_node_by_dom_id(doc: Document, want_id: string) -> i64 {
+    if is_empty(want_id) { return -1 }
+    let n = doc.nodes.len()
+    let mut i: i64 = 1
+    while i < n {
+        let nd = doc.nodes.get(i)
+        if !nd.is_text && eq(nd.dom_id, want_id) { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+fn extract_url_id(val: string) -> string {
+    let p = find(val, "url(#")
+    if p < 0 { return "" }
+    let e = find(slice(val, p + 5), ")")
+    if e <= 0 { return "" }
+    return trim(sub(val, p + 5, p + 5 + e))
+}
+
+fn compile_svg_filter_spec(doc: Document, filter_nid: i64) -> string {
+    let fn_nd = doc.nodes.get(filter_nid)
+    let mut spec = ""
+    let mut c = fn_nd.first_child
+    while c >= 0 {
+        let ch = doc.nodes.get(c)
+        if !ch.is_text {
+            let t = lower(ch.tag)
+            let in1 = get_attr(ch.attrs, "in")
+            let res = get_attr(ch.attrs, "result")
+            if eq(t, "fegaussianblur") {
+                let sd = get_attr(ch.attrs, "stddeviation")
+                let mut sds = trim(replace(sd, ",", " "))
+                while contains(sds, "  ") { sds = replace(sds, "  ", " ") }
+                let sx = if !is_empty(sds) { split(sds, " ", 0) } else { "0" }
+                let sy = if split_count(sds, " ") >= 2 { split(sds, " ", 1) } else { sx }
+                spec = spec + "BLUR|" + in1 + "|" + sx + "|" + sy + "|" + res + "\n"
+            } else if eq(t, "fecolormatrix") {
+                let vals = get_attr(ch.attrs, "values")
+                spec = spec + "CMAT|" + in1 + "|" + vals + "|" + res + "\n"
+            } else if eq(t, "feoffset") {
+                let dx = get_attr(ch.attrs, "dx")
+                let dy = get_attr(ch.attrs, "dy")
+                spec = spec + "OFF|" + in1 + "|" + (if is_empty(dx) { "0" } else { dx }) + "|" + (if is_empty(dy) { "0" } else { dy }) + "|" + res + "\n"
+            } else if eq(t, "fecomposite") {
+                let in2 = get_attr(ch.attrs, "in2")
+                let op = lower(get_attr(ch.attrs, "operator"))
+                let k1 = get_attr(ch.attrs, "k1")
+                let k2 = get_attr(ch.attrs, "k2")
+                let k3 = get_attr(ch.attrs, "k3")
+                let k4 = get_attr(ch.attrs, "k4")
+                spec = spec + "COMP|" + in1 + "|" + in2 + "|" + (if is_empty(op) { "over" } else { op })
+                    + "|" + (if is_empty(k1) { "0" } else { k1 })
+                    + "|" + (if is_empty(k2) { "0" } else { k2 })
+                    + "|" + (if is_empty(k3) { "0" } else { k3 })
+                    + "|" + (if is_empty(k4) { "0" } else { k4 })
+                    + "|" + res + "\n"
+            } else if eq(t, "femerge") {
+                let mut list = ""
+                let mut mc = ch.first_child
+                while mc >= 0 {
+                    let mn = doc.nodes.get(mc)
+                    if !mn.is_text && eq(lower(mn.tag), "femergenode") {
+                        let mi = get_attr(mn.attrs, "in")
+                        if !is_empty(list) { list = list + "," }
+                        list = list + mi
+                    }
+                    mc = mn.next_sibling
+                }
+                spec = spec + "MERGE|" + list + "|" + res + "\n"
+            } else if eq(t, "feturbulence") {
+                let bf = trim(replace(get_attr(ch.attrs, "basefrequency"), ",", " "))
+                let mut bfs = bf
+                while contains(bfs, "  ") { bfs = replace(bfs, "  ", " ") }
+                let bfx = if !is_empty(bfs) { split(bfs, " ", 0) } else { "0.02" }
+                let bfy = if split_count(bfs, " ") >= 2 { split(bfs, " ", 1) } else { bfx }
+                let oct = get_attr(ch.attrs, "numoctaves")
+                let sd = get_attr(ch.attrs, "seed")
+                let tp = lower(get_attr(ch.attrs, "type"))
+                spec = spec + "TURB|" + bfx + "|" + bfy + "|" + (if is_empty(oct) { "1" } else { oct })
+                    + "|" + (if is_empty(sd) { "1" } else { sd })
+                    + "|" + (if is_empty(tp) { "turbulence" } else { tp })
+                    + "|" + res + "\n"
+            } else if eq(t, "fedisplacementmap") {
+                let in2 = get_attr(ch.attrs, "in2")
+                let sc = get_attr(ch.attrs, "scale")
+                let xc = get_attr(ch.attrs, "xchannelselector")
+                let yc = get_attr(ch.attrs, "ychannelselector")
+                spec = spec + "DISP|" + in1 + "|" + in2 + "|" + (if is_empty(sc) { "0" } else { sc })
+                    + "|" + (if is_empty(xc) { "R" } else { xc })
+                    + "|" + (if is_empty(yc) { "G" } else { yc })
+                    + "|" + res + "\n"
+            }
+        }
+        c = ch.next_sibling
+    }
+    return spec
+}
+
 fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, nid: i64, inh_fill: i64, inh_stroke: i64, inh_sw: f64) {
     let nd = doc.nodes.get(nid)
     let st = styles.get(nid)
     if nd.is_text || eq(st.display, "none") || eq(nd.tag, "defs") || eq(nd.tag, "filter") { return }
     let disp_attr = lower(trim(get_attr(nd.attrs, "display")))
     if eq(disp_attr, "none") { return }
+
+    let flt_attr = get_attr(nd.attrs, "filter")
+    let flt_id = extract_url_id(flt_attr)
+    let flt_nid = if !is_empty(flt_id) { find_node_by_dom_id(doc, flt_id) } else { -1 }
+    let mut has_svg_flt = false
+    let mut flt_spec = ""
+    if flt_nid > 0 {
+        flt_spec = compile_svg_filter_spec(doc, flt_nid)
+        if !is_empty(flt_spec) {
+            let fnd = doc.nodes.get(flt_nid)
+            let fx_a = get_attr(fnd.attrs, "x")
+            let fy_a = get_attr(fnd.attrs, "y")
+            let fw_a = get_attr(fnd.attrs, "width")
+            let fh_a = get_attr(fnd.attrs, "height")
+            let fx = if !is_empty(fx_a) { parse_f64(fx_a) } else { 0.0 }
+            let fy = if !is_empty(fy_a) { parse_f64(fy_a) } else { 0.0 }
+            let fw = if !is_empty(fw_a) { parse_f64(fw_a) } else { to_f64(doc.width) }
+            let fh = if !is_empty(fh_a) { parse_f64(fh_a) } else { to_f64(doc.height) }
+            push_svg_filter_begin(scene, fx, fy, fw, fh)
+            has_svg_flt = true
+        }
+    }
 
     let fill_attr = get_attr(nd.attrs, "fill")
     let stroke_attr = get_attr(nd.attrs, "stroke")
@@ -147,8 +270,21 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
         let txt = node_direct_text(doc, nid)
         let fsz_a = get_attr(nd.attrs, "font-size")
         let fsz = if !is_empty(fsz_a) { parse_f64(fsz_a) } else { st.font_size }
+        let fam_a = get_attr(nd.attrs, "font-family")
+        let fam = if !is_empty(fam_a) { fam_a } else { st.font_family }
+        let fw_a = get_attr(nd.attrs, "font-weight")
+        let fw = if !is_empty(fw_a) { to_i64(parse_f64(fw_a)) } else { st.font_weight }
+        let anc = lower(trim(get_attr(nd.attrs, "text-anchor")))
+        let mut draw_x = tx
+        if eq(anc, "end") {
+            let tw = font_measure(txt, fam, fsz, fw, st.letter_spacing)
+            draw_x = tx - tw
+        } else if eq(anc, "middle") {
+            let tw = font_measure(txt, fam, fsz, fw, st.letter_spacing)
+            draw_x = tx - tw * 0.5
+        }
         if !is_empty(txt) {
-            push_text(scene, txt, tx, ty - fsz * 0.8, st.font_family, fsz, st.font_weight, fill, st.letter_spacing, 0.0, 0)
+            push_text(scene, txt, draw_x, ty - fsz * 0.8, fam, fsz, fw, fill, st.letter_spacing, 0.0, 0)
         }
     }
 
@@ -159,6 +295,7 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
     }
 
     if need_save { push_restore(scene) }
+    if has_svg_flt { push_svg_filter_end(scene, flt_spec) }
 }
 
 fn paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64, st: ComputedStyle) needs { Stdio } {
@@ -257,6 +394,16 @@ fn resolve_bg_image(doc: Document, url: string) -> i64 needs { Fs, Stdio } {
     return ih
 }
 
+fn ancestor_perspective(doc: Document, styles: List<ComputedStyle>, nid: i64) -> f64 {
+    let mut cur = doc.nodes.get(nid).parent
+    while cur > 0 {
+        let pst = styles.get(cur)
+        if pst.perspective > 1.0 { return pst.perspective }
+        cur = doc.nodes.get(cur).parent
+    }
+    return 0.0
+}
+
 fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, scene: Scene, nid: i64, time_sec: f64) needs { Fs, Process, Stdio } {
     let nd = doc.nodes.get(nid)
     let st = styles.get(nid)
@@ -265,7 +412,11 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
 
     let eff_tx = st.tx + bx.w * st.tx_pct
     let eff_ty = st.ty + bx.h * st.ty_pct
-    let has_xform = eff_tx != 0.0 || eff_ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0
+    let has_3d = (st.rot_x_rad != 0.0 || st.rot_y_rad != 0.0 || st.tz != 0.0) && bx.w > 0.5 && bx.h > 0.5
+    let persp = if st.perspective > 1.0 { st.perspective } else { ancestor_perspective(doc, styles, nid) }
+    let use_3d_layer = has_3d && (st.rot_x_rad != 0.0 || st.rot_y_rad != 0.0 || persp > 1.0) && !st.preserve_3d
+
+    let has_xform = !use_3d_layer && (eff_tx != 0.0 || eff_ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0)
     let need_save = has_xform || st.opacity < 0.999 || st.overflow_hidden || st.has_clip_inset || st.mix_blend != 0
     if need_save {
         push_save(scene)
@@ -288,6 +439,10 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             let ch = f_max(0.0, bx.h - ct - cb)
             push_clip(scene, bx.x + cl, bx.y + ct, cw, ch)
         }
+    }
+
+    if use_3d_layer {
+        push_layer3d_begin(scene, bx.x, bx.y, bx.w, bx.h)
     }
 
     let has_filter_blur = st.filter_blur >= 0.5 && bx.visible && bx.w > 0.0 && bx.h > 0.0
@@ -437,6 +592,12 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             }
             push_restore(scene)
             if has_filter_blur { push_blur_end(scene) }
+            if use_3d_layer {
+                let ox = bx.x + (if st.orig_x_pct { bx.w * st.orig_x } else { st.orig_x })
+                let oy = bx.y + (if st.orig_y_pct { bx.h * st.orig_y } else { st.orig_y })
+                let eff_p = if persp > 1.0 { persp } else { 1500.0 }
+                push_layer3d_end(scene, eff_p, to_f64(doc.width) * 0.5, to_f64(doc.height) * 0.5, ox, oy, eff_tx, eff_ty, st.tz, st.rot_x_rad, st.rot_y_rad, st.rot_rad, st.sx, st.sy, if st.backface_hidden { 1 } else { 0 })
+            }
             if need_save { push_restore(scene) }
             return
         }
@@ -487,6 +648,24 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
         c = doc.nodes.get(c).next_sibling
     }
     let nk = kids.len()
+    // If this container has `transform-style: preserve-3d`, depth-sort children by `tz` (back-to-front)
+    if st.preserve_3d && nk > 1 {
+        let mut a: i64 = 0
+        while a < nk {
+            let mut b = a + 1
+            while b < nk {
+                let za = styles.get(kids.get(a)).tz
+                let zb = styles.get(kids.get(b)).tz
+                if zb < za {
+                    let tmp = kids.get(a)
+                    kids.set(a, kids.get(b))
+                    kids.set(b, tmp)
+                }
+                b = b + 1
+            }
+            a = a + 1
+        }
+    }
     // 3-pass stacking order: z < 0, z == 0, z > 0
     let mut pass: i64 = 0
     while pass < 3 {
@@ -504,6 +683,12 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
     }
 
     if has_filter_blur { push_blur_end(scene) }
+    if use_3d_layer {
+        let ox = bx.x + (if st.orig_x_pct { bx.w * st.orig_x } else { st.orig_x })
+        let oy = bx.y + (if st.orig_y_pct { bx.h * st.orig_y } else { st.orig_y })
+        let eff_p = if persp > 1.0 { persp } else { 1500.0 }
+        push_layer3d_end(scene, eff_p, to_f64(doc.width) * 0.5, to_f64(doc.height) * 0.5, ox, oy, eff_tx, eff_ty, st.tz, st.rot_x_rad, st.rot_y_rad, st.rot_rad, st.sx, st.sy, if st.backface_hidden { 1 } else { 0 })
+    }
     if need_save { push_restore(scene) }
 }
 

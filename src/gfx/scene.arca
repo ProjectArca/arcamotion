@@ -34,6 +34,10 @@ export fn OP_BLUR_BEGIN() -> i64 { return 27 }
 export fn OP_BLUR_END() -> i64 { return 28 }
 export fn OP_IMAGE_SUBRECT() -> i64 { return 29 }
 export fn OP_BORDER_SIDES() -> i64 { return 30 }
+export fn OP_SVG_FILTER_BEGIN() -> i64 { return 31 }
+export fn OP_SVG_FILTER_END() -> i64 { return 32 }
+export fn OP_LAYER3D_BEGIN() -> i64 { return 33 }
+export fn OP_LAYER3D_END() -> i64 { return 34 }
 
 export struct DrawOp {
     kind: i64,
@@ -244,6 +248,33 @@ export fn push_border_sides(s: Scene, x: f64, y: f64, w: f64, h: f64, bt: f64, b
     op.p0 = bt; op.p1 = br; op.p2 = bb; op.p3 = bl
     op.rgba = ct; op.i0 = cr; op.i1 = cb
     op.s0 = to_string(cl)
+    s.ops.push(op)
+}
+
+export fn push_svg_filter_begin(s: Scene, x: f64, y: f64, w: f64, h: f64) {
+    let mut op = op_empty(OP_SVG_FILTER_BEGIN())
+    op.x = x; op.y = y; op.w = w; op.h = h
+    s.ops.push(op)
+}
+
+export fn push_svg_filter_end(s: Scene, ops_spec: string) {
+    let mut op = op_empty(OP_SVG_FILTER_END())
+    op.s0 = ops_spec
+    s.ops.push(op)
+}
+
+export fn push_layer3d_begin(s: Scene, x: f64, y: f64, w: f64, h: f64) {
+    let mut op = op_empty(OP_LAYER3D_BEGIN())
+    op.x = x; op.y = y; op.w = w; op.h = h
+    s.ops.push(op)
+}
+
+export fn push_layer3d_end(s: Scene, persp: f64, px: f64, py: f64, ox: f64, oy: f64, tx: f64, ty: f64, tz: f64, rx_rad: f64, ry_rad: f64, rz_rad: f64, sx: f64, sy: f64, hide_backface: i64) {
+    let mut op = op_empty(OP_LAYER3D_END())
+    op.x = persp; op.y = px; op.w = py; op.h = tz
+    op.p0 = rx_rad; op.p1 = ry_rad; op.p2 = rz_rad; op.p3 = sx
+    op.i0 = hide_backface
+    op.s0 = f64_to_str(ox) + "," + f64_to_str(oy) + "," + f64_to_str(tx) + "," + f64_to_str(ty) + "," + f64_to_str(sy)
     s.ops.push(op)
 }
 
