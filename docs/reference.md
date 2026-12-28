@@ -29,25 +29,33 @@ Run `arcamotion check index.html` before rendering to catch any unsupported CSS 
 ### Visuals, Effects & Typography
 | Property | Supported Values |
 |---|---|
-| `background`, `background-color`, `background-image` | `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, named colors, `linear-gradient(...)`, `radial-gradient(...)` |
+| `background`, `background-color`, `background-image`, `background-size`, `background-position` | `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, named colors, `linear-gradient(...)`, `radial-gradient(...)`, `url(...)` sprites |
+| `object-fit` | `cover`, `contain`, `fill` (on `<img>` & `<video>`) |
 | `color` | any CSS color (inherited) |
-| `border`, `border-width`, `border-color` | solid border width + color |
+| `border`, `border-{top,right,bottom,left}`, `border-width`, `border-color` | uniform and per-side directional borders / CSS triangles |
 | `border-radius` | `px` or `%` |
 | `box-shadow` | `ox oy blur [spread] color` (CSS outer border-box cutout) |
-| `opacity` | `0.0` – `1.0` |
+| `opacity` | `0.0` – `1.0` (composite group hiding all descendants including `position: absolute` children) |
 | `mix-blend-mode` | `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `plus-lighter`, `difference` |
-| `filter` | `blur(Rpx)`, `brightness()`, `contrast()`, `saturate()`, `grayscale()`, `invert()` |
+| `clip-path` | `inset(...)` (px or %) |
+| `filter` | `blur(Rpx)`, `url(#svg-filter)`, `brightness()`, `contrast()`, `saturate()`, `grayscale()`, `invert()` |
 | `backdrop-filter`, `-webkit-backdrop-filter` | `blur(Rpx)` (frosted glass clipped to rounded rect SDF) |
-| `transform` | `translate()`, `translateX()`, `translateY()`, `translate3d()`, `scale()`, `scaleX()`, `scaleY()`, `rotate()`, `rotateZ()` |
-| `font-family` | custom `@font-face`, `sans-serif`, `serif`, `monospace` (inherited) |
-| `font-size`, `font-weight`, `line-height`, `letter-spacing` | lengths / numeric weights `100–900` / `bold` / `normal` (inherited) |
-| `text-align` | `left`, `center`, `right` (inherited) |
-| `text-transform` | `none`, `uppercase`, `lowercase` (inherited) |
-| `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` (inherited) |
-| `animation`, `animation-{name,duration,delay,timing-function}` | `@keyframes` with `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(...)`, `infinite` |
+| `transform`, `transform-origin`, `perspective`, `transform-style`, `backface-visibility` | 2D + projective CSS 3D (`translate3d`, `rotateX/Y/Z`, `scale`, `preserve-3d` depth sort, `backface-visibility: hidden`) |
+| `font`, `font-family`, `font-size`, `font-weight`, `line-height`, `letter-spacing` | `@font-face`, `sans-serif`, `serif`, `monospace`, weights `100–900` (inherited) |
+| `text-align`, `text-transform`, `white-space` | `left/center/right`, `uppercase/lowercase`, `normal/nowrap/pre/pre-wrap/pre-line` |
+| `animation`, `animation-{name,duration,delay,timing-function}` | `@keyframes` + WAAPI `el.animate()` |
+
+### Supported SVG Elements & Filters (`arcamotion check` warns `UNSUPPORTED_SVG` on others)
+- **Primitives & Containers:** `<svg>`, `<g>`, `<defs>`, `<clipPath>`, `<linearGradient>`, `<radialGradient>`, `<stop>`, `<rect>`, `<circle>`, `<ellipse>` (exact 4-cubic-Bézier fill & uniform stroke), `<line>`, `<path>`, `<polygon>`, `<polyline>`, `<text>`, `<tspan>`.
+- **Native SVG `<filter>` DAG:** `<filter>`, `<feGaussianBlur>`, `<feColorMatrix>`, `<feOffset>`, `<feComposite>`, `<feMerge>`, `<feMergeNode>`, `<feTurbulence>`, `<feDisplacementMap>`, `<feDropShadow>`, `<feMorphology>`, `<feFlood>`, `<feBlend>`.
+
+### Supported Media, DOM & WebGL2
+- **Media:** `<img>` (PNG/JPG/WebP), `<video>` (frame-accurate FFmpeg RGBA sync), `<audio>` (multi-track WAV/MP3 + 12 built-in `sfx:<preset>` voices + `data-fx` DSP chain), `<track>` (`.srt`/`.vtt` captions), standalone `.svg` & Lottie v5 `.json`.
+- **DOM & `<template>`:** `<template>` (both HTML `<template>` and `document.createElement('template')`, `display: none` by default) with live `tpl.content.firstElementChild` whose `.style` stays active before and after `appendChild` without re-querying.
+- **Headless WebGL2 (`GLSL ES 3.00`):** macOS built-in CGL OpenGL Core; Linux via `dlopen` surfaceless EGL/GLESv3 (requires optional `libegl1 libgles2 libgl1-mesa-dri` on Debian/Ubuntu, `mesa-libEGL mesa-libGLES` on Fedora/RHEL, `mesa` on Arch). If WebGL2 is requested without those libraries, `arcamotion check` and `render` emit `[warn] WEBGL2_UNAVAILABLE`.
 
 ### Currently Unsupported (reported as warnings by `arcamotion check`)
-- `object-fit`, `aspect-ratio`, `grid-template-areas`, `flex-wrap`, `clip-path`, `mask-image`, `text-shadow`, `background-clip: text`, `calc()`, media queries (`@media`), 3D perspective transforms (`rotateX`/`rotateY`/`perspective`), `<video>` source elements, and color emoji / CJK fallback fonts (unless explicitly loaded via `@font-face`).
+- `aspect-ratio`, `grid-template-areas`, `flex-wrap`, `mask-image`, `background-clip: text`, `calc()`, media queries (`@media`), SVG `<use>` / `<foreignObject>`, and color emoji / CJK fallback fonts (unless loaded via `@font-face`).
 
 ---
 
@@ -68,28 +76,32 @@ Run `arcamotion check index.html` before rendering to catch any unsupported CSS 
 | `--start <S>` / `--end <S>` | `0` / `data-duration` | Render only a time slice `[start, end)` |
 | `-w, --workers <N>` | CPU core count | Parallel chunk worker processes (1–16) |
 | `--no-cache` | off | Bypass `.arcamotion-cache` and force a full re-render |
-| `--variables <JSON>` | none | Inject JSON payload into `window.__vars` for parametric batch renders |
-| `--variables-file <path>` | none | Load JSON variables from a file into `window.__vars` |
+| `--variables <JSON>` | none | Inject JSON payload into `window.__variables` (and `HF_VARIABLES`) for parametric renders |
+| `--variables-file <path>` | none | Load JSON variables from a file into `window.__variables` |
+| `--alpha` | off | Transparent RGBA export (`--format mov --codec prores` ProRes 4444 or `--format webm --codec vp9`) |
+| `--batch <jobs.jsonl>` | none | Parallel parametric batch render farm from a JSONL manifest |
 | `--quiet` / `--json` | off | Silence logs or print machine-readable JSON stats |
 
 #### Parametric Render Example (`--variables`)
 ```html
 <script>
-  const vars = window.__vars || { title: "Default Title" };
+  const vars = window.__variables || { title: "Default Title" };
   document.getElementById("headline").textContent = vars.title;
 </script>
 ```
 ```sh
 arcamotion render template/index.html \
-  --variables '{"title":"Launch Day — v0.2.1"}' \
+  --variables '{"title":"Launch Day — v0.3.0"}' \
   -o launch.mp4
 ```
 
 ### Other Subcommands
-- `arcamotion check <page.html> [--start S] [--json]` — Audits off-canvas elements, missing `<img>` assets, and unsupported CSS properties (`UNSUPPORTED_CSS`).
+- `arcamotion check <page.html> [--start S] [--json]` — Audits JS runtime errors (`JS_ERROR`, exit `1`), off-canvas elements, missing `<img>` assets, unsupported CSS (`UNSUPPORTED_CSS`), unsupported SVG (`UNSUPPORTED_SVG`), and missing Linux WebGL2 libraries (`WEBGL2_UNAVAILABLE`).
 - `arcamotion snapshot <page.html> --at 0,1.5,3 [-o preview]` — Exports still PNG frames at exact timestamps.
+- `arcamotion sfx list` / `arcamotion sfx gen <preset> -d <sec> -o out.wav` — Lists and synthesizes 12 built-in 48 kHz stereo procedural SFX presets.
+- `arcamotion skills list` / `arcamotion skills install [--agent ...]` — Lists and installs the bundled 19-skill AI Agent collection.
 - `arcamotion cache stats [dir]` / `arcamotion cache clean [dir]` — Inspect or delete `.arcamotion-cache/`.
-- `arcamotion doctor [--json]` — Reports live raster backend, JS engine, CPU cores, and `ffmpeg` status.
+- `arcamotion doctor [--json]` — Reports live raster backend, WebGL2 backend, JS engine, CPU cores, and `ffmpeg` status.
 - Add `--help` to any subcommand (`arcamotion render --help`, `arcamotion cache --help`, etc.) to print its usage without touching disk.
 
 ---

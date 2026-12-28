@@ -172,3 +172,20 @@ Combine `1–2` subtle extra effects max (never stack 5 at once):
 - **`typewriter-mono`**: Progressive monospace terminal subtitle with blinking caret.
 - **`vtt-track`**: Native ArcaMotion `<track src="captions.vtt">` timed subtitle rendering.
 - **`none`**: Pure visual / title-card driven composition.
+
+---
+
+## 13. Characters & Cast (`characters`)
+
+Always clarify whether the story features **no character**, a **solo female or male presenter**, a **mixed duo**, a **multi-character ensemble mix**, or a **human + mascot** pair — this directly sets framing, voiceover tone, dialogue bubbles, and SVG rig layout (see [vector-presenter-rig.md](vector-presenter-rig.md)):
+
+| ID | Cast Composition | Framing & Staging Rule | Best Use Cases |
+|---|---|---|---|
+| **`none`** | Pure motion graphics / typography / UI / charts | Full-bleed stage (`100%` graphic canvas) | Product launches, data journalism, lyric reels, logo stings |
+| **`single-female`** | Solo female vector presenter (e.g. *Nara*) | `16:9` left-third presenter + right two-thirds board; `9:16` lower presenter + upper board | Explainers, tutorials, educational YouTube, brand narration |
+| **`single-male`** | Solo male vector presenter (e.g. *Raka*) | Same presenter-vs-board split; distinct silhouette (hair/jacket/glasses) | Developer walkthroughs, founder stories, SaaS demos |
+| **`duo-mixed`** | 2-character dialogue (e.g. 1 female + 1 male facing each other) | Left/right split or alternating over-the-shoulder panels; color-coded speech bubbles (`yellow` vs `cyan`) | Myth-vs-reality debates, Q&A reels, customer-vs-engineer skits |
+| **`ensemble-mix`** | 3–5 diverse characters (mixed genders, roles, outfits) | Team row, stepped comic panels, or active-speaker spotlight zoom (`scale: 1.06`, inactive dimmed `0.55`) | Team workflows, multi-persona SaaS explainers, group stories |
+| **`human-plus-mascot`** | 1 human presenter (female or male) + 1 animated product mascot/bot | Human grounded at desk/stage; mascot hovers with squash-and-stretch + points to explainer widgets | Release trailers, playful onboarding, developer tool promos |
+| **`mascot-only`** | Pure brand mascot / geometric character | Centered hero actor interacting directly with floating UI cards & charts | Brand films, consumer apps, Kurzgesagt-style science explainers |
+| **`talking-head-real`** | Real recorded human `<video>` footage (+ optional SAM 2 cutout) | Route directly to `arca-talking-head-broll` | Podcast clips, founder updates, YouTube essays |

@@ -37,3 +37,4 @@ To place kinetic headlines, glowing rings, or data charts **behind** a talking h
 ## Deep References
 
 - [references/broll-and-cutout.md](references/broll-and-cutout.md) — Transcript-to-timeline beat mapping, 6 talking-head B-roll layouts (split-screen, floating card, full cutaway, picture-in-picture, checklist stack, behind-subject text), and SAM 2 / FFmpeg matting commands.
+- [../arca-grill-composer/references/vector-presenter-rig.md](../arca-grill-composer/references/vector-presenter-rig.md) — When no real camera footage exists, swap in a deterministic vector presenter rig (female, male, or mixed cast).

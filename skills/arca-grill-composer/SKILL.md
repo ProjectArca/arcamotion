@@ -1,6 +1,6 @@
 ---
 name: arca-grill-composer
-description: Interactive 12-dimension Creative Director & Grilling Composer for ArcaMotion. Grills or auto-resolves Format, Aspect, Length, Run Mode, Visual Style, Edit Style, Hook Formula, Viral Framework, Story Structure, FX Preset, Extra Effects, and Captions, locks a Spec Card + Script, routes to specialized ArcaMotion skills, and builds verified MP4/alpha renders.
+description: Interactive 13-dimension Creative Director & Grilling Composer for ArcaMotion. Grills or auto-resolves Format, Aspect, Length, Run Mode, Characters/Cast (female, male, mixed duo/ensemble, mascot, or none), Visual Style, Edit Style, Hook Formula, Viral Framework, Story Structure, FX Preset, Extra Effects, and Captions, locks a Spec Card + Script, routes to specialized ArcaMotion skills, and builds verified MP4/alpha renders.
 ---
 
 # ArcaMotion — Grill Composer (12-Dimension Creative Director)
@@ -11,15 +11,16 @@ Instead of jumping blindly into generic HTML, Grill Composer locks **12 explicit
 
 ---
 
-## 1. The 12 Composition Dimensions
+## 1. The 13 Composition Dimensions
 
-Present or lock this exact **12-field Production Spec Card** before writing animation code:
+Present or lock this exact **13-field Production Spec Card** before writing animation code:
 
 ```text
 Format:           <short-reel | youtube-explainer | product-launch | brand-film | social-ad | podcast-clip | data-story | lyric-manifesto | tutorial-demo | logo-sting | lower-third-pack>
 Aspect:           <9:16 | 16:9 | 1:1 | 4:5 | 21:9 | 4K>
 Length:           <6s | 15s | 30s | 45s | 60s | 90s | 180s | custom>
 Run mode:         <grill-all | auto-after-script | one-shot-auto | storyboard-only | template-batch>
+Characters:       <none | single-female | single-male | duo-mixed | ensemble-mix | human-plus-mascot | mascot-only | talking-head-real | Arca chooses>
 Visual style:     <comic-ink | vox-editorial | kurzgesagt-flat | keynote-glass | swiss-ink-press | 3b1b-blackboard | blueprint-cad | risograph-zine | retro-crt | ukiyo-e | cyber-neon | paper-collage | minimal-mono | watercolor-wash | Arca chooses>
 Edit style:       <fast-jump-cut | one-take-camera | beat-locked-hype | documentary-calm | comic-panel-slam | match-cut-morph | split-screen-tempo | whip-pan-kinetic | Arca chooses>
 Hook formulas:    <fake-ui | bold-contrarian | stat-shock | broken-demo | curiosity-gap | visual-metaphor | countdown-timer | text-behind-subject | before-after-wipe | pov-notification | Arca chooses>
@@ -69,6 +70,7 @@ Once the Spec Card is locked, load only the exact skills needed for that recipe:
 
 ## Deep References
 
-- [references/dimensions-catalog.md](references/dimensions-catalog.md) — Complete elaborated specification of all 12 dimensions, pixel dimensions, platform safe zones, word budgets, and use-case presets.
+- [references/dimensions-catalog.md](references/dimensions-catalog.md) — Complete elaborated specification of all 13 dimensions (including Character & Cast options: female, male, mixed duo/ensemble, mascot, or none), pixel dimensions, platform safe zones, word budgets, and use-case presets.
+- [references/vector-presenter-rig.md](references/vector-presenter-rig.md) — Complete **Vector Presenter Rig** guide: female/male/mixed-cast SVG character anatomy, 6 beat gestures (wave/point/present/think/compare/celebrate), deterministic blink, caption-synced lip-sync, head bob/tilt, and presenter-vs-board framing splits.
 - [references/style-and-fx-matrix.md](references/style-and-fx-matrix.md) — Smart `Arca chooses` auto-pairing matrix plus CSS/SVG/Canvas recipes for `comic-ink` and all visual styles, edit styles, FX presets, and extra effects.
 - [references/story-and-viral-blueprints.md](references/story-and-viral-blueprints.md) — Exact beat sheets & timing ratios for all 8 Story Structures (including Dan Harmon's 8-step Story Circle), 8 Viral Frameworks, and 10 Hook Formulas.

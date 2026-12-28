@@ -29,9 +29,9 @@ fn copy_skills_to(src_dir: string, dst_dir: string, label: string) -> bool needs
 
 export fn run_skills(action: string, target_agent: string) -> i64 needs { Fs, Process, Stdio } {
     if eq(action, "list") || is_empty(action) {
-        println("ArcaMotion Motion Skills Collection (19 curated skills + 32 references + 3 templates):")
+        println("ArcaMotion Motion Skills Collection (19 curated skills + 33 references + 3 templates):")
         println("  - arcamotion                 Core CLI, engine API contract, starter.html template")
-        println("  - arca-grill-composer        12-Dimension Creative Director & Grilling Composer (all formats/styles)")
+        println("  - arca-grill-composer        13-Dimension Creative Director, Character Cast & Vector Presenter Rig")
         println("  - arca-viral-hooks           Vertical 9:16 safe zones, 10 scroll-stopper hooks & 7 Fake UI kits")
         println("  - arca-captions-subtitles    8 caption styles (Word Slam kinetic-type, karaoke, Hormozi, comic, .vtt)")
         println("  - arca-animation-principles  12 principles, easing/spring physics, art direction playbook")

@@ -50,3 +50,4 @@ arcamotion render index.html -f 60 -q high -o explainer.mp4
 
 - [references/pacing-modes.md](references/pacing-modes.md) — Detailed timing blueprints for Clean Demo (45–90s), One-Take Story (10–30s), and High-Energy Hype (12–20s), plus deterministic UI cursor & world-camera rigs.
 - [templates/hype-promo.html](templates/hype-promo.html) — Verified 12s 1080p60 beat-locked hype promo template with staggered stat cards and procedural SFX cues.
+- [../arca-grill-composer/references/vector-presenter-rig.md](../arca-grill-composer/references/vector-presenter-rig.md) — Animated SVG human presenter rigs (female, male, mixed duo/ensemble), gestures, blink, and caption-synced lip-sync.

@@ -13,6 +13,7 @@ arcamotion render examples/<name>/index.html -o out.mp4
 | Example | Skill Demonstrated | Highlights & Render Command |
 |---|---|---|
 | [`grill-comic-reel/`](grill-comic-reel/index.html) | `arca-grill-composer`, `arca-viral-hooks`, `arca-captions-subtitles` | **9:16 45s Short Reel**: `comic-ink` halftone + `fake-ui` hook + 8-step `story-circle` + radial speedlines + `kinetic-type` Word Slam captions |
+| [`v030-release-story/`](v030-release-story/index.html) | `arca-grill-composer`, `arca-svg-filters`, `arca-sound-design` | **9:16 24s Character Short Story + Explainer**: Raka & Arca-Bot characters + live SVG gooey metaball & EQ explainer + 14-track procedural SFX |
 | [`hello-keyframes/`](hello-keyframes/index.html) | `arcamotion` | CSS `@keyframes` + inline SVG (`1280×720 @ 30fps`) |
 | [`motion-cards/`](motion-cards/index.html) | `arcamotion` | GSAP timeline + staggered glassmorphism cards (`1920×1080 @ 60fps`) |
 | [`audio-sfx/`](audio-sfx/index.html) | `arca-sound-design` | External WAV multi-track `<audio>` muxing (`bed.wav` + `chime.wav`) |

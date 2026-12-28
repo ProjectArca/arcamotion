@@ -169,6 +169,10 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
     let op_attr = get_attr(nd.attrs, "opacity")
     let tf_attr = get_attr(nd.attrs, "transform")
 
+    // Skip invisible SVG subtrees cleanly (CR-18)
+    let attr_op = if !is_empty(op_attr) { parse_f64(op_attr) } else { 1.0 }
+    if st.opacity * attr_op <= 0.001 || st.visibility_hidden { return }
+
     let fill = if !is_empty(fill_attr) { svg_color(fill_attr, 0) } else { inh_fill }
     let stroke = if !is_empty(stroke_attr) { svg_color(stroke_attr, 0) } else { inh_stroke }
     let sw = if !is_empty(sw_attr) { parse_f64(sw_attr) } else { inh_sw }
@@ -234,6 +238,23 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
         let cr = parse_f64(get_attr(nd.attrs, "r"))
         if (fill & 255) > 0 { push_circle(scene, cx, cy, cr, fill) }
         if (stroke & 255) > 0 && sw > 0.0 { push_stroke_circle(scene, cx, cy, cr, sw, stroke) }
+    } else if eq(nd.tag, "ellipse") {
+        // CR-17: Exact 4-cubic-Bezier SVG <ellipse> fill & uniform stroke
+        let cx = parse_f64(get_attr(nd.attrs, "cx"))
+        let cy = parse_f64(get_attr(nd.attrs, "cy"))
+        let erx = parse_f64(get_attr(nd.attrs, "rx"))
+        let ery = parse_f64(get_attr(nd.attrs, "ry"))
+        if erx > 0.0 && ery > 0.0 {
+            let kx = erx * 0.5522847498
+            let ky = ery * 0.5522847498
+            let d = "M " + f64_to_str(cx + erx) + " " + f64_to_str(cy)
+                + " C " + f64_to_str(cx + erx) + " " + f64_to_str(cy + ky) + " " + f64_to_str(cx + kx) + " " + f64_to_str(cy + ery) + " " + f64_to_str(cx) + " " + f64_to_str(cy + ery)
+                + " C " + f64_to_str(cx - kx) + " " + f64_to_str(cy + ery) + " " + f64_to_str(cx - erx) + " " + f64_to_str(cy + ky) + " " + f64_to_str(cx - erx) + " " + f64_to_str(cy)
+                + " C " + f64_to_str(cx - erx) + " " + f64_to_str(cy - ky) + " " + f64_to_str(cx - kx) + " " + f64_to_str(cy - ery) + " " + f64_to_str(cx) + " " + f64_to_str(cy - ery)
+                + " C " + f64_to_str(cx + kx) + " " + f64_to_str(cy - ery) + " " + f64_to_str(cx + erx) + " " + f64_to_str(cy - ky) + " " + f64_to_str(cx + erx) + " " + f64_to_str(cy) + " Z"
+            if (fill & 255) > 0 { push_svg_path_fill(scene, d, fill, 0) }
+            if (stroke & 255) > 0 && sw > 0.0 { push_svg_path_stroke(scene, d, sw, stroke) }
+        }
     } else if eq(nd.tag, "line") {
         let x1 = parse_f64(get_attr(nd.attrs, "x1"))
         let y1 = parse_f64(get_attr(nd.attrs, "y1"))
@@ -404,11 +425,12 @@ fn ancestor_perspective(doc: Document, styles: List<ComputedStyle>, nid: i64) ->
     return 0.0
 }
 
-fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, scene: Scene, nid: i64, time_sec: f64) needs { Fs, Process, Stdio } {
+fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, scene: Scene, nid: i64, time_sec: f64, parent_alpha: f64) needs { Fs, Process, Stdio } {
     let nd = doc.nodes.get(nid)
     let st = styles.get(nid)
     let bx = boxes.get(nid)
-    if nd.is_text || eq(st.display, "none") || st.opacity <= 0.001 { return }
+    let eff_alpha = parent_alpha * st.opacity
+    if nd.is_text || eq(st.display, "none") || eff_alpha <= 0.001 { return }
 
     let eff_tx = st.tx + bx.w * st.tx_pct
     let eff_ty = st.ty + bx.h * st.ty_pct
@@ -679,7 +701,7 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             let cz = styles.get(cid).z_index
             let match_p = (pass == 0 && cz < 0) || (pass == 1 && cz == 0) || (pass == 2 && cz > 0)
             if match_p {
-                paint_node(doc, styles, boxes, scene, cid, time_sec)
+                paint_node(doc, styles, boxes, scene, cid, time_sec, eff_alpha)
             }
             ki = ki + 1
         }
@@ -706,7 +728,7 @@ export fn paint_document(doc: Document, styles: List<ComputedStyle>, boxes: List
     }
     let scene = scene_new(w, h, bg)
     if doc.nodes.len() > 0 {
-        paint_node(doc, styles, boxes, scene, 0, time_sec)
+        paint_node(doc, styles, boxes, scene, 0, time_sec, 1.0)
     }
     // Apply root/body CSS filter if set
     if body_id > 0 {

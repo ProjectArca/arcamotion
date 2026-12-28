@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion v0.3.0 Release — Character Short Story &amp; Explainer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1080px; height: 1920px; overflow: hidden;
+    background: #fbf5e6; color: #111111;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  #stage {
+    position: relative; width: 1080px; height: 1920px; overflow: hidden;
+    background-color: #fbf5e6;
+    background-image: radial-gradient(rgba(17, 17, 17, 0.13) 2px, transparent 2.2px);
+    background-size: 18px 18px;
+  }
+  #fx-cv { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+  #cam { position: absolute; inset: 0; }
+
+  /* Top retention rail & badges (safe below 170px) */
+  .rail-track {
+    position: absolute; left: 60px; right: 60px; top: 164px; height: 14px;
+    background: #ffffff; border: 4px solid #111111; border-radius: 999px; overflow: hidden;
+  }
+  #rail-fill { height: 100%; width: 100%; background: #ef233c; transform-origin: 0 50%; }
+  .beat-pill {
+    position: absolute; left: 60px; top: 204px;
+    padding: 12px 22px; background: #111111; color: #ffd60a;
+    border: 4px solid #111111; box-shadow: 6px 6px 0 #ef233c;
+    font: 900 21px/1 monospace; letter-spacing: 0.08em; white-space: nowrap;
+  }
+  .ver-pill {
+    position: absolute; right: 60px; top: 208px;
+    padding: 10px 18px; background: #00bbf9; color: #111111;
+    border: 4px solid #111111; box-shadow: 5px 5px 0 #111111;
+    font: 900 20px/1 monospace; white-space: nowrap;
+  }
+
+  /* Main Comic Stage Frame (safe zone: y 292..1180) */
+  .scene-panel {
+    position: absolute; left: 60px; right: 120px; top: 292px; height: 890px;
+    background: #ffffff; border: 7px solid #111111; border-radius: 12px;
+    box-shadow: 14px 14px 0 #111111; overflow: hidden;
+    opacity: 0;
+  }
+
+  /* Scene 1: Fake UI Crash + Raka Panicking */
+  .fake-alert {
+    position: absolute; left: 36px; right: 36px; top: 34px;
+    background: #ffffff; border: 5px solid #111111; border-radius: 18px;
+    box-shadow: 9px 9px 0 #ef233c; padding: 22px 24px;
+  }
+  .fa-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .fa-app { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 900; }
+  .fa-dot {
+    width: 38px; height: 38px; border-radius: 9px; background: #ef233c; color: #ffffff;
+    border: 4px solid #111111; display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 900;
+  }
+  .fa-msg { font-size: 27px; font-weight: 800; line-height: 1.24; color: #111111; }
+  .ram-bar-wrap {
+    margin-top: 14px; height: 22px; background: #f4f4f5; border: 4px solid #111111; border-radius: 6px; overflow: hidden;
+  }
+  #ram-fill { height: 100%; width: 99%; background: #ef233c; }
+
+  /* Speech bubbles */
+  .bubble {
+    position: absolute; padding: 18px 24px;
+    background: #ffd60a; color: #111111;
+    border: 5px solid #111111; border-radius: 20px;
+    box-shadow: 8px 8px 0 #111111;
+    font-size: 27px; font-weight: 900; line-height: 1.18;
+  }
+  .bubble-cyan {
+    background: #e0f7ff;
+  }
+
+  /* Scene 4: Live Explainer Cards */
+  .exp-head {
+    position: absolute; left: 36px; top: 32px;
+    padding: 10px 18px; background: #111111; color: #ffd60a;
+    font: 900 20px/1 monospace; letter-spacing: 0.1em;
+  }
+  .exp-title {
+    position: absolute; left: 36px; top: 88px;
+    font-size: 52px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.05;
+  }
+  .exp-grid {
+    position: absolute; left: 36px; right: 36px; top: 215px;
+    display: flex; flex-direction: column; gap: 20px;
+  }
+  .exp-card {
+    height: 185px; padding: 20px 24px;
+    background: #0d1322; color: #f8fafc;
+    border: 5px solid #111111; border-radius: 14px; box-shadow: 8px 8px 0 #111111;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .ec-left { width: 490px; }
+  .ec-tag { font: 800 18px/1 monospace; color: #38bdf8; letter-spacing: 0.1em; }
+  .ec-name { font-size: 34px; font-weight: 900; margin-top: 8px; }
+  .ec-desc { font-size: 21px; color: #cbd5e1; margin-top: 6px; font-weight: 600; }
+
+  /* Scene 5: Ecosystem Skills + Size Explainer */
+  .skill-chips {
+    position: absolute; left: 36px; right: 36px; top: 214px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+  }
+  .chip {
+    padding: 16px 18px; background: #ffffff; color: #111111;
+    border: 4px solid #111111; border-radius: 12px; box-shadow: 6px 6px 0 #111111;
+    font: 900 20px/1 monospace; white-space: nowrap; text-align: center;
+  }
+  .chip-hi { background: #ffd60a; }
+  .chip-cy { background: #00bbf9; }
+  .stat-strip {
+    position: absolute; left: 36px; right: 36px; bottom: 38px;
+    display: flex; gap: 18px;
+  }
+  .stat-box {
+    flex: 1; padding: 20px; background: #111111; color: #ffffff;
+    border: 5px solid #111111; border-radius: 14px; box-shadow: 8px 8px 0 #ef233c;
+    text-align: center;
+  }
+  .sb-val { font-size: 46px; font-weight: 900; color: #ffd60a; }
+  .sb-lbl { font: 700 17px/1.2 monospace; color: #e4e4e7; margin-top: 6px; }
+
+  /* Scene 6: Finale Celebration */
+  .cta-box {
+    position: absolute; left: 42px; right: 42px; bottom: 42px;
+    padding: 24px 28px; background: #ffd60a; color: #111111;
+    border: 6px solid #111111; border-radius: 16px; box-shadow: 10px 10px 0 #ef233c;
+    text-align: center;
+  }
+  .cta-main { font-size: 56px; font-weight: 900; letter-spacing: -0.03em; }
+  .cta-url { font: 900 23px/1 monospace; margin-top: 10px; color: #111111; }
+
+  /* Safe-Zone Kinetic-Type Word Slam Captions (y: 1235px — above phone UI!) */
+  #cap-wrap {
+    position: absolute; left: 56px; right: 120px; top: 1235px;
+    text-align: center;
+  }
+  #caption {
+    display: inline-block; padding: 18px 28px;
+    background: #111111; color: #ffffff;
+    border: 6px solid #111111; box-shadow: 10px 10px 0 #ffd60a;
+    font-size: 72px; font-weight: 900; line-height: 1.04;
+    letter-spacing: -0.03em; text-transform: uppercase;
+  }
+  #caption .pop { color: #ffd60a; }
+  #caption .hot { color: #ff4d6d; }
+  #caption .cy  { color: #38bdf8; }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="v030-release-story" data-width="1080" data-height="1920" data-fps="30" data-duration="24">
+  <!-- Native SVG <filter> DAG used LIVE inside Beat 4 Explainer! -->
+  <svg width="0" height="0" style="position:absolute">
+    <filter id="goo-demo" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="b"/>
+      <feColorMatrix in="b" mode="matrix"
+        values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="g"/>
+      <feComposite in="SourceGraphic" in2="g" operator="atop"/>
+    </filter>
+  </svg>
+
+  <!-- 4-Layer Procedural 48kHz Stereo Sound Pass -->
+  <audio src="sfx:pad" data-start="0.0" data-duration="24.0" data-volume="0.16" data-fade-in="0.4" data-fade-out="1.4" data-fx="lowpass=1600"></audio>
+  <audio src="sfx:pop" data-start="0.15" data-duration="0.24" data-volume="0.58"></audio>
+  <audio src="sfx:glitch" data-start="1.15" data-duration="0.30" data-volume="0.52" data-fx="bitcrush=6"></audio>
+  <audio src="sfx:swoosh" data-start="3.50" data-duration="0.45" data-volume="0.48"></audio>
+  <audio src="sfx:whoosh" data-start="6.85" data-duration="0.60" data-volume="0.56" data-fx="reverb=0.25"></audio>
+  <audio src="sfx:chime" data-start="7.30" data-duration="1.20" data-volume="0.48" data-fx="reverb=0.35"></audio>
+  <audio src="sfx:pop" data-start="10.95" data-duration="0.22" data-volume="0.45"></audio>
+  <audio src="sfx:pop" data-start="11.65" data-duration="0.22" data-volume="0.45"></audio>
+  <audio src="sfx:pop" data-start="12.35" data-duration="0.22" data-volume="0.45"></audio>
+  <audio src="sfx:swoosh" data-start="15.40" data-duration="0.45" data-volume="0.50"></audio>
+  <audio src="sfx:riser" data-start="18.30" data-duration="1.20" data-volume="0.46"></audio>
+  <audio src="sfx:impact" data-start="19.50" data-duration="0.80" data-volume="0.72" data-fx="compress;limit"></audio>
+  <audio src="sfx:subdrop" data-start="19.55" data-duration="1.30" data-volume="0.62"></audio>
+  <audio src="sfx:chime" data-start="20.10" data-duration="1.70" data-volume="0.50" data-fx="reverb=0.45"></audio>
+
+  <!-- Canvas 2D: Radial Manga Speedlines + Sparks -->
+  <canvas id="fx-cv" width="1080" height="1920"></canvas>
+
+  <div id="cam">
+    <div class="rail-track"><div id="rail-fill"></div></div>
+    <div class="beat-pill" id="beat-pill">01 / 06 · THE CRASH</div>
+    <div class="ver-pill">v0.3.0 RELEASE</div>
+
+    <!-- SCENE 1 (0.0-3.6s): FAKE UI CRASH HOOK + TIRED DEV RAKA -->
+    <div class="scene-panel" id="sc0" style="background:#fff5f5;">
+      <div class="fake-alert" id="fa1">
+        <div class="fa-top">
+          <div class="fa-app"><div class="fa-dot"><span>!</span></div><span>CHROME RENDERER</span></div>
+          <div style="font:800 20px/1 monospace;color:#ef233c;">99% STUCK</div>
+        </div>
+        <div class="fa-msg">Out of Memory (14.2 GB RAM). Video export aborted!</div>
+        <div class="ram-bar-wrap"><div id="ram-fill"></div></div>
+      </div>
+
+      <div class="bubble" id="b1" style="left:44px;top:290px;width:430px;">"Not again!! My fan sounds like a jet engine!"</div>
+
+      <!-- Character 1: Raka panicking at overheating laptop -->
+      <svg id="raka-panic" width="900" height="540" viewBox="0 0 900 540" style="position:absolute;left:0;bottom:0;">
+        <!-- Desk -->
+        <rect x="0" y="428" width="900" height="112" fill="#e5d3b3" stroke="#111" stroke-width="6"/>
+        <!-- Steam puffs from hot laptop -->
+        <g id="steam">
+          <circle cx="660" cy="240" r="24" fill="#ffffff" stroke="#111" stroke-width="4"/>
+          <circle cx="696" cy="205" r="32" fill="#ffffff" stroke="#111" stroke-width="4"/>
+          <circle cx="720" cy="160" r="20" fill="#ffe4e6" stroke="#111" stroke-width="4"/>
+        </g>
+        <!-- Overheating Laptop -->
+        <polygon points="560,428 780,428 815,310 595,310" fill="#ef233c" stroke="#111" stroke-width="6"/>
+        <polygon points="595,310 815,310 800,326 604,326" fill="#ffccd5"/>
+        <rect x="520" y="416" width="290" height="18" rx="6" fill="#334155" stroke="#111" stroke-width="5"/>
+        <!-- Raka torso (hoodie) -->
+        <path d="M 160 430 C 165 315, 235 280, 340 280 C 445 280, 515 315, 520 430 Z" fill="#2563eb" stroke="#111" stroke-width="6"/>
+        <path d="M 290 284 L 340 338 L 390 284" fill="none" stroke="#111" stroke-width="5"/>
+        <!-- Raka hands up in panic -->
+        <circle cx="205" cy="255" r="28" fill="#f3c6a5" stroke="#111" stroke-width="5"/>
+        <circle cx="475" cy="255" r="28" fill="#f3c6a5" stroke="#111" stroke-width="5"/>
+        <!-- Raka head -->
+        <g id="raka-head-1" style="transform-origin:340px 210px;">
+          <circle cx="340" cy="196" r="88" fill="#f3c6a5" stroke="#111" stroke-width="6"/>
+          <!-- Spiky hair -->
+          <path d="M 252 178 C 254 96, 426 96, 428 178 C 395 140, 290 140, 252 178 Z" fill="#18181b" stroke="#111" stroke-width="5"/>
+          <!-- Glasses -->
+          <rect x="282" y="176" width="50" height="36" rx="8" fill="#ffffff" stroke="#111" stroke-width="5"/>
+          <rect x="348" y="176" width="50" height="36" rx="8" fill="#ffffff" stroke="#111" stroke-width="5"/>
+          <line x1="332" y1="194" x2="348" y2="194" stroke="#111" stroke-width="5"/>
+          <!-- Panicked spiral/tiny pupils -->
+          <circle cx="307" cy="194" r="6" fill="#111"/>
+          <circle cx="373" cy="194" r="6" fill="#111"/>
+          <!-- Open stressed mouth -->
+          <rect x="320" y="230" width="40" height="26" rx="13" fill="#ef233c" stroke="#111" stroke-width="5"/>
+          <!-- Comic sweat drop -->
+          <path id="sweat" d="M 436 146 C 448 168, 448 184, 436 184 C 424 184, 424 168, 436 146 Z" fill="#38bdf8" stroke="#111" stroke-width="4"/>
+        </g>
+      </svg>
+    </div>
+
+    <!-- SCENE 2 (3.6-7.0s): THE PROBLEM EXPLAINED -->
+    <div class="scene-panel" id="sc1" style="background:#fef3c7;">
+      <div class="exp-head">THE OLD WAY · BROWSER TAX</div>
+      <div class="exp-title" style="color:#111111;">Why ship a <span style="color:#ef233c;">420 MB</span><br>browser for 1 video?</div>
+      <div style="position:absolute;left:36px;right:36px;top:248px;display:flex;flex-direction:column;gap:22px;">
+        <div style="padding:26px;background:#ffffff;border:5px solid #111;border-radius:14px;box-shadow:8px 8px 0 #111;">
+          <div style="font:900 22px/1 monospace;color:#ef233c;">PAIN 01 · COLD START</div>
+          <div style="font-size:32px;font-weight:900;margin-top:8px;">Headless Chrome drags CI &amp; Docker</div>
+        </div>
+        <div style="padding:26px;background:#ffffff;border:5px solid #111;border-radius:14px;box-shadow:8px 8px 0 #111;">
+          <div style="font:900 22px/1 monospace;color:#ef233c;">PAIN 02 · MEMORY SPIKES</div>
+          <div style="font-size:32px;font-weight:900;margin-top:8px;">Multiple browser tabs chew gigabytes</div>
+        </div>
+        <div style="padding:26px;background:#111111;color:#ffd60a;border:5px solid #111;border-radius:14px;box-shadow:8px 8px 0 #ef233c;">
+          <div style="font:900 22px/1 monospace;color:#38bdf8;">WHAT IF...</div>
+          <div style="font-size:34px;font-weight:900;margin-top:8px;">You kept HTML/CSS/SVG — and deleted Chrome?</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCENE 3 (7.0-10.8s): ENTER CHARACTER 2 "ARCA-BOT v0.3.0!" -->
+    <div class="scene-panel" id="sc2" style="background:#e0f7ff;">
+      <div class="exp-head" style="background:#00bbf9;color:#111111;border:4px solid #111;">MEET ARCA-BOT · v0.3.0</div>
+      <div class="bubble bubble-cyan" id="b2" style="left:44px;top:118px;width:540px;">"Hey Raka! I'm ArcaMotion v0.3.0 — 100% native, ZERO Chromium!"</div>
+      <div class="bubble" id="b3" style="right:44px;top:292px;width:420px;">"Wait... in ONE tiny binary?!"</div>
+
+      <!-- Both Characters Together! -->
+      <svg width="900" height="520" viewBox="0 0 900 520" style="position:absolute;left:0;bottom:0;">
+        <rect x="0" y="438" width="900" height="82" fill="#cbd5e1" stroke="#111" stroke-width="6"/>
+        <!-- Raka amazed on left -->
+        <g id="raka-amazed">
+          <path d="M 90 440 C 95 335, 155 305, 245 305 C 335 305, 395 335, 400 440 Z" fill="#2563eb" stroke="#111" stroke-width="6"/>
+          <circle cx="245" cy="224" r="78" fill="#f3c6a5" stroke="#111" stroke-width="6"/>
+          <path d="M 168 208 C 170 136, 320 136, 322 208 C 292 174, 198 174, 168 208 Z" fill="#18181b" stroke="#111" stroke-width="5"/>
+          <rect x="196" y="206" width="44" height="32" rx="7" fill="#ffffff" stroke="#111" stroke-width="5"/>
+          <rect x="250" y="206" width="44" height="32" rx="7" fill="#ffffff" stroke="#111" stroke-width="5"/>
+          <circle cx="222" cy="222" r="7" fill="#111"/>
+          <circle cx="276" cy="222" r="7" fill="#111"/>
+          <circle cx="245" cy="264" r="14" fill="#111"/>
+        </g>
+        <!-- Arca-Bot floating hero on right -->
+        <g id="arcabot" style="transform-origin:635px 250px;">
+          <!-- Hover shadow -->
+          <ellipse cx="635" cy="432" rx="74" ry="14" fill="rgba(17,17,17,0.22)"/>
+          <!-- Thruster glow -->
+          <polygon points="602,356 668,356 635,408" fill="#ffd60a" stroke="#111" stroke-width="5"/>
+          <!-- Antenna A-crest -->
+          <line x1="635" y1="126" x2="635" y2="86" stroke="#111" stroke-width="6"/>
+          <polygon points="635,54 662,96 608,96" fill="#ffd60a" stroke="#111" stroke-width="5"/>
+          <!-- Main rounded robot body -->
+          <rect x="525" y="126" width="220" height="226" rx="44" fill="#00bbf9" stroke="#111" stroke-width="7"/>
+          <!-- Visor screen -->
+          <rect x="552" y="164" width="166" height="96" rx="22" fill="#0b1020" stroke="#111" stroke-width="5"/>
+          <!-- Happy glowing eyes -->
+          <path d="M 580 218 Q 598 192 616 218" fill="none" stroke="#38bdf8" stroke-width="9" stroke-linecap="round"/>
+          <path d="M 654 218 Q 672 192 690 218" fill="none" stroke="#38bdf8" stroke-width="9" stroke-linecap="round"/>
+          <!-- Chest badge -->
+          <rect x="576" y="278" width="118" height="46" rx="12" fill="#ffd60a" stroke="#111" stroke-width="4"/>
+          <text x="635" y="309" text-anchor="middle" font-size="22" font-weight="900" fill="#111">v0.3.0</text>
+          <!-- Little waving arms -->
+          <path d="M 525 224 C 482 210, 470 176, 488 158" fill="none" stroke="#111" stroke-width="10" stroke-linecap="round"/>
+          <path d="M 745 224 C 788 210, 800 176, 782 158" fill="none" stroke="#111" stroke-width="10" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </div>
+
+    <!-- SCENE 4 (10.8-15.4s): LIVE VISUAL EXPLAINER OF v0.3.0 ENGINE POWERS -->
+    <div class="scene-panel" id="sc3" style="background:#fbf5e6;">
+      <div class="exp-head">EXPLAINER 01 · UNIVERSAL ENGINE</div>
+      <div class="exp-title">Everything runs <span style="color:#0284c7;">Natively</span><br>in v0.3.0:</div>
+
+      <div class="exp-grid">
+        <!-- Card 1: Real Live SVG <filter> Gooey Metaballs! -->
+        <div class="exp-card" id="ec0">
+          <div class="ec-left">
+            <div class="ec-tag">NATIVE SVG FILTER DAG</div>
+            <div class="ec-name">Liquid Metaball Goo</div>
+            <div class="ec-desc">feGaussianBlur + feColorMatrix + feDisplacementMap</div>
+          </div>
+          <svg width="210" height="145" viewBox="0 0 210 145">
+            <g filter="url(#goo-demo)">
+              <circle id="mb-a" cx="85" cy="72" r="30" fill="#38bdf8"/>
+              <circle id="mb-b" cx="125" cy="72" r="26" fill="#ffd60a"/>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Card 2: Headless WebGL2 + CSS 3D -->
+        <div class="exp-card" id="ec1">
+          <div class="ec-left">
+            <div class="ec-tag">HEADLESS WEBGL2 + CSS 3D</div>
+            <div class="ec-name">GLSL ES 3.00 &amp; preserve-3d</div>
+            <div class="ec-desc">macOS CGL + Linux EGL/GLESv3 · 3,600+ instanced tiles</div>
+          </div>
+          <canvas id="orb-cv" width="180" height="145"></canvas>
+        </div>
+
+        <!-- Card 3: 48kHz Procedural SFX + Universal Formats -->
+        <div class="exp-card" id="ec2">
+          <div class="ec-left">
+            <div class="ec-tag">48 KHZ PROCEDURAL SFX + DSP</div>
+            <div class="ec-name">12 Built-In Voices + Lottie</div>
+            <div class="ec-desc">sfx:whoosh/impact + .svg/.json + --alpha ProRes/VP9</div>
+          </div>
+          <svg id="eq-svg" width="180" height="120" viewBox="0 0 180 120"></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCENE 5 (15.4-19.5s): EXPLAINER 02 — 19 AGENT SKILLS & 1.15 MB LINUX RELEASE -->
+    <div class="scene-panel" id="sc4" style="background:#ffffff;">
+      <div class="exp-head" style="background:#ef233c;color:#ffffff;">EXPLAINER 02 · BUILT FOR AI AGENTS</div>
+      <div class="exp-title">19 Agent Skills +<br><span style="color:#0284c7;">Grill Composer</span> Built-In</div>
+
+      <div class="skill-chips">
+        <div class="chip chip-hi" id="sk0">arca-grill-composer</div>
+        <div class="chip chip-cy" id="sk1">arca-viral-hooks</div>
+        <div class="chip" id="sk2">arca-captions-subtitles</div>
+        <div class="chip" id="sk3">arca-svg-filters</div>
+        <div class="chip chip-cy" id="sk4">arca-3d-webgl</div>
+        <div class="chip" id="sk5">arca-sound-design</div>
+        <div class="chip chip-hi" id="sk6">arca-shot-cards (124)</div>
+        <div class="chip" id="sk7">arca-remotion-compat</div>
+        <div class="chip" id="sk8">arca-lower-thirds</div>
+        <div class="chip" id="sk9">+ 10 more skills!</div>
+      </div>
+
+      <div class="stat-strip">
+        <div class="stat-box"><div class="sb-val">1.15 MB</div><div class="sb-lbl">Linux Tarball<br>+ All 19 Skills</div></div>
+        <div class="stat-box"><div class="sb-val">18</div><div class="sb-lbl">Verified<br>Examples</div></div>
+        <div class="stat-box"><div class="sb-val">0</div><div class="sb-lbl">Chromium<br>Required</div></div>
+      </div>
+    </div>
+
+    <!-- SCENE 6 (19.5-24.0s): HAPPY WIN + RELEASE CTA -->
+    <div class="scene-panel" id="sc5" style="background:#0b1020;color:#ffffff;border-color:#111111;box-shadow:14px 14px 0 #ffd60a;">
+      <div class="exp-head" style="background:#00bbf9;color:#111111;">OUT NOW ON GITHUB RELEASES</div>
+      <!-- Celebrating Raka + Arca-Bot -->
+      <svg width="900" height="500" viewBox="0 0 900 500" style="position:absolute;left:0;top:85px;">
+        <!-- Celebration burst rays -->
+        <circle cx="450" cy="250" r="190" fill="rgba(56,189,248,0.16)"/>
+        <!-- Happy Raka arms up! -->
+        <g id="raka-win" style="transform-origin:280px 360px;">
+          <path d="M 155 460 C 160 350, 210 315, 285 315 C 360 315, 410 350, 415 460 Z" fill="#2563eb" stroke="#ffffff" stroke-width="5"/>
+          <path d="M 175 340 L 115 235" stroke="#f3c6a5" stroke-width="26" stroke-linecap="round"/>
+          <path d="M 395 340 L 445 240" stroke="#f3c6a5" stroke-width="26" stroke-linecap="round"/>
+          <circle cx="285" cy="232" r="78" fill="#f3c6a5" stroke="#111" stroke-width="6"/>
+          <path d="M 208 216 C 210 144, 360 144, 362 216 C 332 182, 238 182, 208 216 Z" fill="#18181b"/>
+          <rect x="236" y="212" width="44" height="32" rx="7" fill="#ffffff" stroke="#111" stroke-width="5"/>
+          <rect x="290" y="212" width="44" height="32" rx="7" fill="#ffffff" stroke="#111" stroke-width="5"/>
+          <!-- Happy curved eyes -->
+          <path d="M 248 232 Q 258 218 268 232" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round"/>
+          <path d="M 302 232 Q 312 218 322 232" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round"/>
+          <path d="M 260 264 Q 285 294 310 264 Z" fill="#ffffff" stroke="#111" stroke-width="4"/>
+        </g>
+        <!-- Arca-Bot cheering! -->
+        <g id="bot-win" style="transform-origin:610px 260px;">
+          <polygon points="582,364 638,364 610,420" fill="#ffd60a"/>
+          <line x1="610" y1="150" x2="610" y2="112" stroke="#ffffff" stroke-width="6"/>
+          <polygon points="610,80 636,120 584,120" fill="#ffd60a" stroke="#111" stroke-width="5"/>
+          <rect x="506" y="150" width="208" height="214" rx="42" fill="#00bbf9" stroke="#ffffff" stroke-width="6"/>
+          <rect x="532" y="186" width="156" height="88" rx="20" fill="#0b1020"/>
+          <path d="M 558 236 Q 576 210 594 236" fill="none" stroke="#ffd60a" stroke-width="9" stroke-linecap="round"/>
+          <path d="M 626 236 Q 644 210 662 236" fill="none" stroke="#ffd60a" stroke-width="9" stroke-linecap="round"/>
+          <text x="610" y="324" text-anchor="middle" font-size="26" font-weight="900" fill="#111">READY!</text>
+        </g>
+      </svg>
+
+      <div class="cta-box">
+        <div class="cta-main">ARCAMOTION v0.3.0</div>
+        <div class="cta-url">github.com/ProjectArca/arcamotion/releases/tag/v0.3.0</div>
+      </div>
+    </div>
+
+    <!-- Safe-Zone Word Slam Captions -->
+    <div id="cap-wrap"><div id="caption">CRASHED!</div></div>
+  </div>
+</div>
+<script>
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const easeOutBack = x => 1 + 2.3 * Math.pow(x - 1, 3) + 1.3 * Math.pow(x - 1, 2);
+  const easeOutExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+
+  const SCENES = [
+    { id: 'sc0', t0: 0.0,  t1: 3.6,  lbl: '01 / 06 · THE CRASH',     tilt: -1.1 },
+    { id: 'sc1', t0: 3.6,  t1: 7.0,  lbl: '02 / 06 · BROWSER TAX',   tilt:  1.1 },
+    { id: 'sc2', t0: 7.0,  t1: 10.8, lbl: '03 / 06 · MEET ARCA-BOT', tilt: -1.0 },
+    { id: 'sc3', t0: 10.8, t1: 15.4, lbl: '04 / 06 · NATIVE ENGINE', tilt:  0.8 },
+    { id: 'sc4', t0: 15.4, t1: 19.5, lbl: '05 / 06 · 19 AI SKILLS',  tilt: -0.9 },
+    { id: 'sc5', t0: 19.5, t1: 24.1, lbl: '06 / 06 · v0.3.0 LIVE!',  tilt:  0.0 }
+  ];
+
+  const CUES = [
+    { t0: 0.0,  t1: 1.8,  words: ["CRASHED", "AT", "99%?"],       hi: 2, cls: "hot" },
+    { t0: 1.8,  t1: 3.6,  words: ["14.2 GB", "RAM", "GONE!"],     hi: 0, cls: "hot" },
+    { t0: 3.6,  t1: 5.3,  words: ["WHY SHIP", "A", "BROWSER"],    hi: 2, cls: "pop" },
+    { t0: 5.3,  t1: 7.0,  words: ["JUST TO", "RENDER", "MP4?"],   hi: 2, cls: "cy"  },
+    { t0: 7.0,  t1: 9.0,  words: ["MEET", "ARCAMOTION", "0.3.0"], hi: 2, cls: "pop" },
+    { t0: 9.0,  t1: 10.8, words: ["100%", "NATIVE.", "ZERO CHROME."], hi: 1, cls: "cy" },
+    { t0: 10.8, t1: 12.4, words: ["REAL", "SVG", "FILTERS"],      hi: 1, cls: "cy"  },
+    { t0: 12.4, t1: 13.9, words: ["HEADLESS", "WEBGL2", "+ 3D"],  hi: 1, cls: "pop" },
+    { t0: 13.9, t1: 15.4, words: ["+ 48KHZ", "PROCEDURAL", "SFX"],hi: 2, cls: "cy"  },
+    { t0: 15.4, t1: 17.5, words: ["19 AGENT", "SKILLS", "BUNDLED"],hi: 0, cls: "pop" },
+    { t0: 17.5, t1: 19.5, words: ["ONLY", "1.15 MB", "TARBALL!"], hi: 1, cls: "cy"  },
+    { t0: 19.5, t1: 21.8, words: ["DOWNLOAD", "v0.3.0", "TODAY"], hi: 1, cls: "pop" },
+    { t0: 21.8, t1: 24.1, words: ["SHIP", "MOTION", "FASTER."],   hi: 2, cls: "pop" }
+  ];
+
+  // Build mini EQ bars inside Scene 4 Card 3
+  const eqSvg = document.getElementById('eq-svg');
+  const eqRects = [];
+  for (let i = 0; i < 10; i++) {
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('x', String(8 + i * 17));
+    r.setAttribute('width', '11');
+    r.setAttribute('rx', '4');
+    r.setAttribute('fill', i % 2 === 0 ? '#38bdf8' : '#ffd60a');
+    eqSvg.appendChild(r);
+    eqRects.push(r);
+  }
+
+  const fxCv = document.getElementById('fx-cv');
+  const fxCtx = fxCv.getContext('2d');
+  const orbCv = document.getElementById('orb-cv');
+  const orbCtx = orbCv.getContext('2d');
+  const cam = document.getElementById('cam');
+  const railFill = document.getElementById('rail-fill');
+  const beatPill = document.getElementById('beat-pill');
+  const capEl = document.getElementById('caption');
+  const rakaHead1 = document.getElementById('raka-head-1');
+  const steam = document.getElementById('steam');
+  const sweat = document.getElementById('sweat');
+  const fa1 = document.getElementById('fa1');
+  const b1 = document.getElementById('b1'), b2 = document.getElementById('b2'), b3 = document.getElementById('b3');
+  const arcabot = document.getElementById('arcabot');
+  const mbA = document.getElementById('mb-a'), mbB = document.getElementById('mb-b');
+  const expCards = ['ec0', 'ec1', 'ec2'].map(id => document.getElementById(id));
+  const chips = [0,1,2,3,4,5,6,7,8,9].map(i => document.getElementById('sk' + i));
+  const rakaWin = document.getElementById('raka-win');
+  const botWin = document.getElementById('bot-win');
+
+  const hitTimes = SCENES.map(s => s.t0);
+
+  window.film = {
+    duration: 24,
+    seek(t) {
+      // 1. 12fps Comic Manga Radial Speedlines on Canvas 2D
+      fxCtx.clearRect(0, 0, 1080, 1920);
+      const step = Math.floor(t * 12) * 0.19;
+      fxCtx.strokeStyle = 'rgba(17, 17, 17, 0.13)';
+      for (let i = 0; i < 42; i++) {
+        const a = (i / 42) * Math.PI * 2 + step;
+        const r0 = 320 + ((i * 47) % 150);
+        fxCtx.lineWidth = (i % 3 === 0) ? 5 : 2;
+        fxCtx.beginPath();
+        fxCtx.moveTo(540 + Math.cos(a) * r0, 740 + Math.sin(a) * r0);
+        fxCtx.lineTo(540 + Math.cos(a) * 1450, 740 + Math.sin(a) * 1450);
+        fxCtx.stroke();
+      }
+
+      // 2. Micro Camera Shake on Panel Slams
+      let sx = 0, sy = 0;
+      for (const h of hitTimes) {
+        const dt = t - h;
+        if (dt >= 0 && dt < 0.24) {
+          const mag = Math.exp(-dt * 20) * 14;
+          sx += Math.sin(dt * 185) * mag;
+          sy += Math.cos(dt * 155) * mag * 0.7;
+        }
+      }
+      cam.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+
+      // 3. Progress rail
+      railFill.style.transform = `scaleX(${clamp(t / 24).toFixed(4)})`;
+
+      // 4. Scene Switching + Comic Panel Slam
+      for (const s of SCENES) {
+        const el = document.getElementById(s.id);
+        const on = t >= s.t0 && t < s.t1;
+        if (!on) { el.style.opacity = '0'; continue; }
+        beatPill.textContent = s.lbl;
+        const p = easeOutBack(clamp((t - s.t0) / 0.34));
+        el.style.opacity = '1';
+        el.style.transform = `scale(${(0.86 + 0.14 * p).toFixed(4)}) rotate(${(s.tilt * (1.2 - 0.2 * p)).toFixed(2)}deg)`;
+      }
+
+      // Scene 1: Fake UI drop + Raka shiver + rising steam + falling sweat
+      const fp = easeOutBack(clamp((t - 0.08) / 0.36));
+      fa1.style.transform = `translateY(${((1 - fp) * -100).toFixed(1)}px)`;
+      b1.style.opacity = String(clamp((t - 0.85) / 0.25).toFixed(3));
+      const shiver = Math.sin(t * 36) * 3.5;
+      rakaHead1.style.transform = `rotate(${shiver.toFixed(2)}deg)`;
+      steam.style.transform = `translateY(${(-((t * 48) % 45)).toFixed(1)}px)`;
+      sweat.style.transform = `translateY(${(((t * 60) % 36)).toFixed(1)}px)`;
+
+      // Scene 3: Arca-Bot zip-in + playful squash-and-stretch hover
+      const bp = easeOutBack(clamp((t - 7.12) / 0.55));
+      const hoverY = Math.sin(t * 5.2) * 14;
+      const sq = 1 + Math.sin(t * 5.2) * 0.04;
+      arcabot.style.transform = `translate(${((1 - bp) * 280).toFixed(1)}px, ${hoverY.toFixed(1)}px) scale(${(1 / sq).toFixed(3)}, ${sq.toFixed(3)})`;
+      b2.style.opacity = String(clamp((t - 7.45) / 0.25).toFixed(3));
+      b3.style.opacity = String(clamp((t - 8.75) / 0.25).toFixed(3));
+
+      // Scene 4: Live Explainer Demos (SVG Goo + 3D Wireframe Orb + Audio EQ)
+      expCards.forEach((c, i) => {
+        const cp = easeOutBack(clamp((t - (10.95 + i * 0.55)) / 0.42));
+        c.style.opacity = String(clamp(cp).toFixed(3));
+        c.style.transform = `translateX(${((1 - cp) * 90).toFixed(1)}px)`;
+      });
+      const gooSpread = 22 * Math.sin(t * 2.8);
+      mbA.setAttribute('cx', (105 - gooSpread).toFixed(1));
+      mbB.setAttribute('cx', (105 + gooSpread).toFixed(1));
+
+      // Spinning 3D wireframe globe on orb-cv
+      orbCtx.clearRect(0, 0, 180, 145);
+      orbCtx.strokeStyle = '#38bdf8'; orbCtx.lineWidth = 2.5;
+      orbCtx.beginPath(); orbCtx.arc(90, 72, 54, 0, Math.PI * 2); orbCtx.stroke();
+      for (let m = 0; m < 3; m++) {
+        const rx = Math.abs(Math.cos(t * 1.9 + m * 1.05)) * 54;
+        orbCtx.strokeStyle = m === 0 ? '#ffd60a' : 'rgba(56,189,248,0.75)';
+        orbCtx.beginPath(); orbCtx.ellipse(90, 72, Math.max(4, rx), 54, 0, 0, Math.PI * 2); orbCtx.stroke();
+      }
+      orbCtx.strokeStyle = 'rgba(248,250,252,0.45)';
+      orbCtx.beginPath(); orbCtx.ellipse(90, 72, 54, 18, 0, 0, Math.PI * 2); orbCtx.stroke();
+
+      // Live EQ bars
+      eqRects.forEach((r, i) => {
+        const h = 24 + 78 * (0.5 + 0.5 * Math.sin(t * 9.5 + i * 0.72));
+        r.setAttribute('y', (114 - h).toFixed(1));
+        r.setAttribute('height', h.toFixed(1));
+      });
+
+      // Scene 5: Staggered skill chips pop
+      chips.forEach((ch, i) => {
+        const sp = easeOutBack(clamp((t - (15.55 + i * 0.14)) / 0.34));
+        ch.style.opacity = String(clamp(sp).toFixed(3));
+        ch.style.transform = `scale(${(0.75 + 0.25 * sp).toFixed(3)})`;
+      });
+
+      // Scene 6: Celebration bounce!
+      const bounce = Math.abs(Math.sin(t * 6.5)) * 18;
+      rakaWin.style.transform = `translateY(${(-bounce).toFixed(1)}px)`;
+      botWin.style.transform = `translateY(${(-Math.abs(Math.cos(t * 6.5)) * 22).toFixed(1)}px)`;
+
+      // 5. Kinetic-Type Word Slam Captions
+      const c = CUES.find(x => t >= x.t0 && t < x.t1) || CUES[CUES.length - 1];
+      const cp = clamp((t - c.t0) / 0.16);
+      const csc = 1 + 0.24 * Math.pow(1 - cp, 3);
+      capEl.style.transform = `scale(${csc.toFixed(4)})`;
+      capEl.innerHTML = c.words.map((w, i) => i === c.hi ? `<span class="${c.cls}">${w}</span>` : w).join(' ');
+    }
+  };
+  window.film.seek(0);
+</script>
+</body>
+</html>

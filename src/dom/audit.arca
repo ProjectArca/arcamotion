@@ -2,7 +2,7 @@
 
 import { List } from "std/list"
 import { Dict } from "std/dict"
-import { eq, is_empty, to_string, trim, lower, split_count, split, find, sub, replace } from "std/string"
+import { eq, is_empty, to_string, trim, lower, starts_with, slice, split_count, split, find, sub, replace } from "std/string"
 import { Document, DomNode } from "@/dom/html"
 import { Stylesheet } from "@/dom/css"
 import { ComputedStyle, is_supported_css_prop } from "@/dom/style"
@@ -68,9 +68,29 @@ export fn audit_css(doc: Document, sheet: Stylesheet, issues: List<AuditIssue>) 
     }
 }
 
+fn is_supported_svg_tag(tag: string) -> bool {
+    let t = lower(tag)
+    if eq(t, "svg") || eq(t, "g") || eq(t, "defs") || eq(t, "filter") || eq(t, "clippath") { return true }
+    if eq(t, "lineargradient") || eq(t, "radialgradient") || eq(t, "stop") { return true }
+    if eq(t, "rect") || eq(t, "circle") || eq(t, "ellipse") || eq(t, "line") || eq(t, "path") || eq(t, "polygon") || eq(t, "polyline") || eq(t, "text") || eq(t, "tspan") { return true }
+    if eq(t, "fegaussianblur") || eq(t, "fecolormatrix") || eq(t, "feoffset") || eq(t, "fecomposite") || eq(t, "femerge") || eq(t, "femergenode") { return true }
+    if eq(t, "feturbulence") || eq(t, "fedisplacementmap") || eq(t, "fedropshadow") || eq(t, "femorphology") || eq(t, "feflood") || eq(t, "feblend") { return true }
+    return false
+}
+
+fn is_inside_svg(doc: Document, nid: i64) -> bool {
+    let mut cur = doc.nodes.get(nid).parent
+    while cur > 0 && cur < doc.nodes.len() {
+        if eq(doc.nodes.get(cur).tag, "svg") { return true }
+        cur = doc.nodes.get(cur).parent
+    }
+    return false
+}
+
 export fn audit_layout(doc: Document, sheet: Stylesheet, styles: List<ComputedStyle>, boxes: List<LayoutBox>, vw: f64, vh: f64) -> List<AuditIssue> {
     let issues = List<AuditIssue>.new()
     audit_css(doc, sheet, issues)
+    let seen_svg = Dict<string>.new()
     let n = doc.nodes.len()
     let mut i: i64 = 1
     while i < n {
@@ -78,6 +98,18 @@ export fn audit_layout(doc: Document, sheet: Stylesheet, styles: List<ComputedSt
         let st = styles.get(i)
         let bx = boxes.get(i)
         if !nd.is_text && !eq(st.display, "none") && !eq(nd.tag, "html") && !eq(nd.tag, "body") {
+            // CR-17: Warn on unsupported SVG elements instead of silently dropping them
+            if is_inside_svg(doc, i) && !is_supported_svg_tag(nd.tag) {
+                if is_empty(seen_svg.get(nd.tag)) {
+                    seen_svg.set(nd.tag, "1")
+                    issues.push(AuditIssue {
+                        severity: "warn",
+                        code: "UNSUPPORTED_SVG",
+                        node_desc: describe_node(nd),
+                        message: "SVG element <" + nd.tag + "> is not supported and will be ignored"
+                    })
+                }
+            }
             // Check off-canvas elements
             if bx.w > 0.0 && bx.h > 0.0 {
                 if bx.x + bx.w < 0.0 || bx.x > vw || bx.y + bx.h < 0.0 || bx.y > vh {
@@ -108,12 +140,26 @@ export fn audit_js_errors(js_errors: List<string>, issues: List<AuditIssue>) {
     let n = js_errors.len()
     let mut i: i64 = 0
     while i < n {
-        issues.push(AuditIssue {
-            severity: "error",
-            code: "JS_ERROR",
-            node_desc: "<script>",
-            message: js_errors.get(i)
-        })
+        let msg = js_errors.get(i)
+        if starts_with(msg, "[warn] ") {
+            let body = slice(msg, 7)
+            let col = find(body, ":")
+            let code = if col > 0 { trim(sub(body, 0, col)) } else { "JS_WARN" }
+            let detail = if col > 0 { trim(slice(body, col + 1)) } else { body }
+            issues.push(AuditIssue {
+                severity: "warn",
+                code: code,
+                node_desc: "<canvas>",
+                message: detail
+            })
+        } else {
+            issues.push(AuditIssue {
+                severity: "error",
+                code: "JS_ERROR",
+                node_desc: "<script>",
+                message: msg
+            })
+        }
         i = i + 1
     }
 }

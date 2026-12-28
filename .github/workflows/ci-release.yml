@@ -104,15 +104,18 @@ jobs:
           ./build/arcamotion cache clean "$TMP_TEST"
           test ! -d "$TMP_TEST/.arcamotion-cache"
           rm -rf "$TMP_TEST"
-          # Audio + GSAP + Skills + SFX + v0.3.0 capability checks
+          # Audio + GSAP + Skills + SFX + WebGL2 + v0.3.x capability checks (CR-17..CR-20)
           ./build/arcamotion sfx list
           ./build/arcamotion skills list
           ./build/arcamotion check examples/grill-comic-reel/index.html
           ./build/arcamotion check examples/svg-filters-goo/index.html
+          ./build/arcamotion check examples/webgl2-3d-showcase/index.html
           ./build/arcamotion snapshot examples/audio-sfx/index.html --at 1.5 -o /tmp/snap_audio.png
           test -s /tmp/snap_audio.png
           ./build/arcamotion snapshot examples/grill-comic-reel/index.html --at 0.8 -o /tmp/snap_grill.png
           test -s /tmp/snap_grill.png
+          ./build/arcamotion snapshot examples/webgl2-3d-showcase/index.html --at 1.5 -o /tmp/snap_webgl2.png
+          test -s /tmp/snap_webgl2.png
           ./build/arcamotion render examples/audio-sfx/index.html --no-cache -o /tmp/audio_sfx.mp4
           ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,nb_frames,duration -of compact /tmp/audio_sfx.mp4
           ./build/arcamotion render examples/motion-cards/index.html -f 30 --end 1.5 --no-cache -o /tmp/motion_cards.mp4

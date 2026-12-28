@@ -602,6 +602,43 @@ export fn doc_add_js_text_node(doc: Document, nid: i64, parent_id: i64, text: st
     append_child(doc.nodes, parent_id, nid)
 }
 
+/// Unlink `nid` from its current parent and attach it to `new_parent` (used by JS `appendChild` reparenting).
+export fn doc_reparent_node(doc: Document, nid: i64, new_parent: i64) {
+    if nid <= 0 || nid >= doc.nodes.len() || new_parent < 0 || new_parent >= doc.nodes.len() { return }
+    let nd = doc.nodes.get(nid)
+    let old_p = nd.parent
+    if old_p == new_parent { return }
+    if old_p >= 0 && old_p < doc.nodes.len() {
+        let mut op = doc.nodes.get(old_p)
+        let mut prev: i64 = -1
+        let mut cur = op.first_child
+        while cur >= 0 {
+            let cn = doc.nodes.get(cur)
+            if cur == nid {
+                if prev < 0 {
+                    op.first_child = cn.next_sibling
+                } else {
+                    let mut pn = doc.nodes.get(prev)
+                    pn.next_sibling = cn.next_sibling
+                    doc.nodes.set(prev, pn)
+                }
+                if op.last_child == nid {
+                    op.last_child = prev
+                }
+                doc.nodes.set(old_p, op)
+                break
+            }
+            prev = cur
+            cur = cn.next_sibling
+        }
+    }
+    let mut moved = doc.nodes.get(nid)
+    moved.parent = new_parent
+    moved.next_sibling = -1
+    doc.nodes.set(nid, moved)
+    append_child(doc.nodes, new_parent, nid)
+}
+
 /// Clear all children of `parent_id` (used by JS `innerHTML = ...` / `replaceChildren()`).
 export fn doc_clear_children(doc: Document, parent_id: i64) {
     if parent_id < 0 || parent_id >= doc.nodes.len() { return }

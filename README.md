@@ -9,6 +9,7 @@ Native, headless HTML5 / CSS3 / SVG / Canvas 2D / GSAP / HyperFrames motion-grap
 - **Supported Platforms:**
   - **macOS Apple Silicon (`darwin/arm64`):** ARM64 NEON SIMD + CoreText + ImageIO (`pkg/raster`) and `JavaScriptCore.framework` (`pkg/jsc`). Supports both `libx264` and Apple VideoToolbox (`--hw`).
   - **Linux (`x86_64` & `aarch64`):** Portable C/NEON rasterizer + `stb_truetype` / `stb_image` (`pkg/raster`, auto-discovers system TrueType fonts under `/usr/share/fonts`) and embedded **QuickJS-NG** (`pkg/jsc`). Prebuilt release binaries are stripped and require **`glibc >= 2.35`** (Ubuntu 22.04+, Debian 12+, Fedora 36+; older distros can build from source with Arca `0.2.0` + `gcc`/`clang` + `-lm -lpthread`).
+    - **Optional WebGL2 on Linux:** 2D/HTML/CSS/SVG/Canvas renders need zero GPU libraries. For `getContext('webgl2')` compositions, install Mesa EGL/GLES runtime libraries (`sudo apt-get install libegl1 libgles2 libgl1-mesa-dri` on Debian/Ubuntu, `sudo dnf install mesa-libEGL mesa-libGLES` on Fedora/RHEL, or `sudo pacman -S mesa` on Arch). If absent, `arcamotion doctor`, `check`, and `render` emit an explicit `WEBGL2_UNAVAILABLE` guidance warning instead of failing silently.
   - **Windows:** Experimental / stubs only (not yet supported for production rendering).
 - **Compiler (build from source):** **Arca `0.2.0`** (`arca --version` → `0.2.0`), matching `arca = "0.2.0"` in `arca.toml` and `arcamotion --version`. Download from [ProjectArca/arca releases](https://github.com/ProjectArca/arca/releases) (or download a prebuilt macOS/Linux binary directly from [ArcaMotion releases](https://github.com/ProjectArca/arcamotion/releases)).
 - **Runtime (`ffmpeg`):** `ffmpeg` on `PATH` (`brew install ffmpeg` on macOS, `sudo apt-get install ffmpeg` on Debian/Ubuntu) is required for default `libx264`, `--hw` (VideoToolbox), `h265`, `webm`, `mov`, `gif`, and `<audio>` track muxing.
@@ -60,7 +61,7 @@ All **19 ArcaMotion Agent Skills** ship with dedicated, verified runnable exampl
 
 ## Benchmark (8.0s · 600 Frames · `1920×1080 @ 75fps` · Apple M3 8 GB)
 
-Heavy stress scene: 4× `filter: blur(72px)` screen-blended orbs, 12× `backdrop-filter: blur(22px)` frosted-glass cards, 14× `92px` shadows, 280-point 3D Fibonacci sphere + 560 edges, 8 gyroscopic rings, 5 harmonic ribbons, 32 EQ bars. Full benchmark scripts & reports: [`bench/run_bench.sh`](bench/run_bench.sh), [`bench/ultra-blur-8s-600f-report.md`](bench/ultra-blur-8s-600f-report.md).
+Heavy stress scene: 4× `filter: blur(72px)` screen-blended orbs, 12× `backdrop-filter: blur(22px)` frosted-glass cards, 14× `92px` shadows, 280-point 3D Fibonacci sphere + 560 edges, 8 gyroscopic rings, 5 harmonic ribbons, 32 EQ bars. Full benchmark scripts & reports: [`bench/run_h2h.sh`](bench/run_h2h.sh), [`bench/head-to-head-report.md`](bench/head-to-head-report.md), [`bench/ultra-blur-8s-600f-report.md`](bench/ultra-blur-8s-600f-report.md).
 
 | Engine | Mode | Wall Time | FPS | Peak RSS | MP4 Size | SSIM vs HF |
 |---|---|---:|---:|---:|---:|---:|

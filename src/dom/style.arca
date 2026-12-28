@@ -92,7 +92,7 @@ export struct ComputedStyle {
 }
 
 export fn default_style(tag: string) -> ComputedStyle {
-    let disp = if eq(tag, "head") || eq(tag, "title") || eq(tag, "meta") || eq(tag, "style") || eq(tag, "script") || eq(tag, "defs") || eq(tag, "audio") {
+    let disp = if eq(tag, "head") || eq(tag, "title") || eq(tag, "meta") || eq(tag, "style") || eq(tag, "script") || eq(tag, "defs") || eq(tag, "audio") || eq(tag, "template") || eq(tag, "track") {
         "none"
     } else if eq(tag, "span") || eq(tag, "a") || eq(tag, "strong") || eq(tag, "em") || eq(tag, "b") || eq(tag, "i") || eq(tag, "code") {
         "inline"

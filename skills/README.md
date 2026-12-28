@@ -1,6 +1,6 @@
 # ArcaMotion Motion Skills Collection
 
-A curated, zero-bloat collection of **19 specialized motion-graphics skills** backed by **32 deep `references/` guides and 3 verified HTML `templates/`** (54 files total) — engineered specifically for AI coding agents working with **ArcaMotion**.
+A curated, zero-bloat collection of **19 specialized motion-graphics skills** backed by **33 deep `references/` guides and 3 verified HTML `templates/`** (55 files total) — engineered specifically for AI coding agents working with **ArcaMotion**.
 
 Audited, merged, and rebranded end-to-end from 35+ upstream skills across 5 open-source motion-graphics repositories for native zero-Chromium rendering (HTML5/CSS3, SVG2 + `<filter>` DAG, CSS 3D, Canvas 2D, Headless WebGL2, Lottie v5, `<video>`, `<track>`, and 48 kHz procedural SFX).
 
@@ -24,7 +24,7 @@ Every skill installs cleanly with its full `SKILL.md`, `references/`, and `templ
 | # | Skill | Domain & Focus | Bundled References & Templates |
 |---|-------|----------------|--------------------------------|
 | 1 | [`arcamotion`](arcamotion/SKILL.md) | Core CLI, HTML/CSS3/SVG2/WebGL2/Lottie/SFX runtime contract | [`engine-api.md`](arcamotion/references/engine-api.md), [`starter.html`](arcamotion/templates/starter.html) |
-| 2 | [`arca-grill-composer`](arca-grill-composer/SKILL.md) | **12-Dimension Creative Director & Grilling Composer** (Format, Aspect, Length, Run Mode, Visual/Edit Style, Hooks, Viral Framework, Story Structure, FX, Captions + `Arca chooses`) | [`dimensions-catalog.md`](arca-grill-composer/references/dimensions-catalog.md), [`style-and-fx-matrix.md`](arca-grill-composer/references/style-and-fx-matrix.md), [`story-and-viral-blueprints.md`](arca-grill-composer/references/story-and-viral-blueprints.md) |
+| 2 | [`arca-grill-composer`](arca-grill-composer/SKILL.md) | **13-Dimension Creative Director & Grilling Composer** (Format, Aspect, Length, Run Mode, Characters/Cast, Visual/Edit Style, Hooks, Viral Framework, Story Structure, FX, Captions + `Arca chooses`) | [`dimensions-catalog.md`](arca-grill-composer/references/dimensions-catalog.md), [`vector-presenter-rig.md`](arca-grill-composer/references/vector-presenter-rig.md), [`style-and-fx-matrix.md`](arca-grill-composer/references/style-and-fx-matrix.md), [`story-and-viral-blueprints.md`](arca-grill-composer/references/story-and-viral-blueprints.md) |
 | 3 | [`arca-viral-hooks`](arca-viral-hooks/SKILL.md) | Vertical `9:16` retention, 10 scroll-stopper hook formulas & 7 Fake UI kits | [`fake-ui-kits.md`](arca-viral-hooks/references/fake-ui-kits.md), [`hook-formulas.md`](arca-viral-hooks/references/hook-formulas.md) |
 | 4 | [`arca-captions-subtitles`](arca-captions-subtitles/SKILL.md) | 8 kinetic caption styles (`kinetic-type` Word Slam, karaoke pill, Hormozi, comic bubble, Vox, `.vtt`) | [`caption-styles.md`](arca-captions-subtitles/references/caption-styles.md) |
 | 5 | [`arca-animation-principles`](arca-animation-principles/SKILL.md) | Disney's 12 principles, easing/spring physics, art direction | [`twelve-principles.md`](arca-animation-principles/references/twelve-principles.md), [`easing-curves.md`](arca-animation-principles/references/easing-curves.md), [`direction-playbook.md`](arca-animation-principles/references/direction-playbook.md) |

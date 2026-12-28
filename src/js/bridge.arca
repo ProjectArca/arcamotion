@@ -10,7 +10,7 @@ import { read_text, load_image } from "raster"
 import { JsVm, jsc_create, jsc_set_base_dir, jsc_eval, jsc_eval_ok, jsc_call_seek, jsc_last_error, jsc_destroy } from "jsc"
 import {
     Document, DomNode, get_attr, node_direct_text,
-    doc_add_js_node, doc_add_js_text_node, doc_clear_children, doc_set_attr, doc_remove_attr
+    doc_add_js_node, doc_add_js_text_node, doc_reparent_node, doc_clear_children, doc_set_attr, doc_remove_attr
 } from "@/dom/html"
 import { prelude_js_source } from "@/js/prelude"
 
@@ -90,6 +90,23 @@ export fn js_apply_diff(doc: Document, diff: string, js_errors: List<string>, qu
                         let payload = slice(rest, p2 + 1)
                         if eq(kind, "E") {
                             record_js_error(js_errors, "seek", unesc_diff(payload), quiet_js)
+                        } else if eq(kind, "W") {
+                            let wmsg = unesc_diff(payload)
+                            let full_w = "[warn] " + wmsg
+                            let mut seen_w = false
+                            let mut wi: i64 = 0
+                            while wi < js_errors.len() {
+                                if eq(js_errors.get(wi), full_w) { seen_w = true; break }
+                                wi = wi + 1
+                            }
+                            if !seen_w {
+                                js_errors.push(full_w)
+                                if !quiet_js { println(full_w) }
+                            }
+                        } else if eq(kind, "P") {
+                            let new_par = to_i64(parse_f64(payload))
+                            doc_reparent_node(doc, nid, new_par)
+                            need_restyle = true
                         } else if eq(kind, "X") {
                             let q1 = find(payload, "|")
                             if q1 > 0 {
