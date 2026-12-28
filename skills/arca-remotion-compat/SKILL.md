@@ -60,3 +60,7 @@ function seq(el, frame, from, dur, fn) {
 2. Replace `Math.random()` with `window.Remotion.random(seed)`.
 3. Put `<audio>`, `<video>`, and `<track>` directly in the composition DOM so ArcaMotion handles frame-accurate muxing natively.
 4. Validate with `arcamotion check index.html` and render with `arcamotion render index.html -f 60 -o out.mp4`.
+
+## Deep References
+
+- [references/api-and-patterns.md](references/api-and-patterns.md) — Complete `window.Remotion` shim API table, side-by-side React/Remotion to pure ArcaMotion migration examples, `<Sequence>` choreography helpers, and gotchas.

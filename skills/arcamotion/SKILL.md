@@ -60,3 +60,8 @@ Every composition is a pure function of time `t` (seconds) so multi-core chunk w
 1. Run `arcamotion check index.html` — must exit `0` with zero `JS_ERROR` or `MISSING_IMAGE`.
 2. Run `arcamotion snapshot index.html --at 0.5,2,5,8 -o /tmp/qa` and visually inspect every still.
 3. Render final output with `arcamotion render index.html -o out.mp4` and verify streams with `ffprobe`.
+
+## Deep References & Starter Template
+
+- [references/engine-api.md](references/engine-api.md) — Full CLI flag matrix, deterministic DOM/Canvas/WebGL2/SVG/Lottie runtime contract, audio attributes, and QA diagnostics.
+- [templates/starter.html](templates/starter.html) — Verified minimal 1080p60 composition with `window.film.seek(t)`, `--variables`, and inline procedural SFX.

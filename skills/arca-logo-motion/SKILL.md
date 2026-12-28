@@ -48,3 +48,8 @@ arcamotion snapshot logo-reveal.html --at 0.1,0.4,0.8,1.2,1.8 -o /tmp/logo_qa
 arcamotion render logo-reveal.html -f 60 -q high -o logo-reveal.mp4
 arcamotion render logo-reveal.html --alpha -f 60 -o logo-reveal-alpha.mov
 ```
+
+## Deep References
+
+- [references/motion-personality.md](references/motion-personality.md) — The 20:50:30 temporal structure, 6 brand motion personality archetypes, and minimal-node `pixel2motion` vectorization rules.
+- [references/reveal-patterns.md](references/reveal-patterns.md) — 6 production SVG/CSS logo reveal recipes (blueprint draw-on, modular assembly, metaball merge, diagonal specular glint, axis curtain lockup, and `--alpha` delivery).

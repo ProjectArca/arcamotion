@@ -39,3 +39,9 @@ arcamotion check launch/index.html --json
 arcamotion snapshot launch/index.html --at 1,4,9,15,22,28 -o /tmp/launch_qa
 arcamotion render launch/index.html -f 60 -q high -o launch-film.mp4
 ```
+
+## Deep References
+
+- [references/asset-authenticity.md](references/asset-authenticity.md) — Repo/product audit workflow, CSS design-token extraction, authentic CLI/UI capture rules, and zero-fabrication QA gates.
+- [references/story-patterns.md](references/story-patterns.md) — Multi-act launch blueprints for Open-Source/Repo launches (25–35s), SaaS Product tours (30–45s), and Flagship "Star" brand films (45–60s).
+- Pair with [../arca-shot-cards/SKILL.md](../arca-shot-cards/SKILL.md) for 59+ categorized modular shot-card recipes.

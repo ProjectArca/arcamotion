@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ArcaMotion Transparent Lower Third</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: transparent;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  #stage {
+    position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    background: transparent;
+  }
+  #l3 {
+    position: absolute; left: 108px; bottom: 104px;
+    display: flex; align-items: stretch;
+  }
+  #bar {
+    width: 7px; border-radius: 4px; background: #38bdf8;
+    transform-origin: center bottom;
+  }
+  #mask {
+    overflow: hidden; margin-left: 14px;
+  }
+  #plate {
+    padding: 18px 34px 20px 26px; border-radius: 14px;
+    background: rgba(9, 13, 22, 0.90);
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  }
+  #name {
+    font-size: 38px; font-weight: 800; letter-spacing: -0.02em;
+    color: #f8fafc; line-height: 1.15; white-space: nowrap;
+  }
+  #role {
+    font-size: 21px; font-weight: 500; letter-spacing: 0.02em;
+    color: #94a3b8; margin-top: 5px; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div id="stage" data-composition-id="lower-third" data-width="1920" data-height="1080" data-fps="60" data-duration="5">
+  <audio src="sfx:swoosh" data-start="0.05" data-duration="0.32" data-volume="0.35"></audio>
+  <audio src="sfx:click" data-start="4.35" data-duration="0.18" data-volume="0.25"></audio>
+
+  <div id="l3">
+    <div id="bar"></div>
+    <div id="mask">
+      <div id="plate">
+        <div id="name">Alex Rivera</div>
+        <div id="role">Principal Motion Systems Engineer</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const V = Object.assign({
+  name: "Alex Rivera",
+  role: "Principal Motion Systems Engineer",
+  accent: "#38bdf8"
+}, window.__variables || {});
+
+const bar = document.getElementById("bar");
+const plate = document.getElementById("plate");
+const nameEl = document.getElementById("name");
+const roleEl = document.getElementById("role");
+
+nameEl.textContent = V.name;
+roleEl.textContent = V.role;
+bar.style.background = V.accent;
+
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const easeOutQuart = x => 1 - Math.pow(1 - x, 4);
+const easeInCubic = x => x * x * x;
+
+window.film = {
+  duration: 5,
+  seek(t) {
+    const barIn = easeOutQuart(clamp(t / 0.28));
+    const barOut = 1 - easeInCubic(clamp((t - 4.62) / 0.28));
+    const barScale = barIn * barOut;
+    bar.style.transform = `scaleY(${barScale.toFixed(4)})`;
+    bar.style.opacity = String(clamp(barScale * 2).toFixed(3));
+
+    const plateIn = easeOutQuart(clamp((t - 0.16) / 0.48));
+    const plateOut = 1 - easeInCubic(clamp((t - 4.22) / 0.42));
+    const p = plateIn * plateOut;
+    const tx = -105 * (1 - p);
+    plate.style.transform = `translateX(${tx.toFixed(2)}%)`;
+    plate.style.opacity = String(clamp(p * 1.6).toFixed(3));
+  }
+};
+window.film.seek(0);
+</script>
+</body>
+</html>

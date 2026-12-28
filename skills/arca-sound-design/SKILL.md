@@ -45,3 +45,8 @@ ffmpeg -nostats -i out.mp4 -ac 1 -af ebur128=peak=true -f null - 2>&1 | tail -12
 ```
 
 Hand the user the **5 highest-risk timestamps** (biggest reveal hit, riser→impact handoff, fastest cut, typing section, end fade) for final headphone verification.
+
+## Deep References
+
+- [references/sound-pass-playbook.md](references/sound-pass-playbook.md) — The 4-layer loudness hierarchy, frame-accurate beat-spotting rules, FFmpeg EBU R128 verification, and multi-track HTML mix patterns.
+- [references/procedural-sfx-dsp.md](references/procedural-sfx-dsp.md) — Full table of all 12 built-in 48 kHz stereo SFX presets, inline `data-fx` DSP chain tokens, and `arcamotion sfx` CLI usage.

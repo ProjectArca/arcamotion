@@ -65,3 +65,9 @@ const rng = seed => () => {
 - Sample 5+ stills with `arcamotion snapshot index.html --at ...` covering anticipation, peak motion, and final settle.
 - Verify every action reads clearly from still frames alone without needing motion blur to explain it.
 - Ensure contact anchors never drift during squash/stretch or settle.
+
+## Deep References
+
+- [references/twelve-principles.md](references/twelve-principles.md) — Disney's 12 animation principles translated directly into procedural CSS/JS/Canvas equations.
+- [references/easing-curves.md](references/easing-curves.md) — Analytic easing functions, critically/under-damped spring physics, and motion spacing charts.
+- [references/direction-playbook.md](references/direction-playbook.md) — Art direction briefs, visual locking, negative space discipline, and pre-render QA checklists.

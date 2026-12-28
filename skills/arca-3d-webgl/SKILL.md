@@ -37,3 +37,8 @@ arcamotion doctor                                         # verify webgl2 backen
 arcamotion snapshot scene3d.html --at 0,1.5,3 -o /tmp/3d  # inspect 3D stills
 arcamotion render scene3d.html -f 60 -q high -o scene3d.mp4
 ```
+
+## Deep References
+
+- [references/css3d-and-perspective.md](references/css3d-and-perspective.md) — CSS 3D carousels (`preserve-3d` depth sorting), flip cards, isometric exploded stacks, dolly-zoom perspective illusions, 3D cylindrical tickers, and Keynote device tilts.
+- [references/webgl2-shaders.md](references/webgl2-shaders.md) — GLSL ES 3.00 boilerplate and 4 native headless WebGL2 shader archetypes (chromatic liquid glass refraction, 3D procedural globe, instanced 3,600-tile wall, and fisheye lens distortion).

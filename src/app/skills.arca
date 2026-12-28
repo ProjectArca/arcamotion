@@ -1,5 +1,5 @@
 /// Agent Skills Installer (`arcamotion skills list | install [--agent ...]`)
-/// Installs ArcaMotion's unified, deduplicated 12-skill Motion Skills Collection
+/// Installs ArcaMotion's unified, curated 16-skill Motion Skills Collection (with full references/ & templates/)
 /// directly into AI coding agent skill directories (Claude Code, Cursor, Codex, Antigravity, OpenCode, or project `.agents/skills`).
 
 import { eq, is_empty, lower, to_string } from "std/string"
@@ -20,7 +20,7 @@ fn copy_skills_to(src_dir: string, dst_dir: string, label: string) -> bool needs
     let cmd = "mkdir -p \"" + dst_dir + "\" && for d in \"" + src_dir + "\"/*/; do [ -f \"${d}SKILL.md\" ] && cp -R \"${d%/}\" \"" + dst_dir + "/\"; done"
     let rc = exec_status(cmd)
     if rc == 0 {
-        println("  [ok] installed 12 ArcaMotion skills -> " + dst_dir + " (" + label + ")")
+        println("  [ok] installed 16 ArcaMotion skills (with references & templates) -> " + dst_dir + " (" + label + ")")
         return true
     }
     println("  [warn] failed to install skills -> " + dst_dir + " (" + label + ")")
@@ -29,19 +29,23 @@ fn copy_skills_to(src_dir: string, dst_dir: string, label: string) -> bool needs
 
 export fn run_skills(action: string, target_agent: string) -> i64 needs { Fs, Process, Stdio } {
     if eq(action, "list") || is_empty(action) {
-        println("ArcaMotion Motion Skills Collection (12 unified skills — audited & rebranded from 35+ upstream skills):")
-        println("  - arcamotion                 Core CLI, HTML/CSS3/SVG2/WebGL2/Lottie/SFX contract")
-        println("  - arca-animation-principles  12 principles, timing/spacing, easing physics, art direction")
-        println("  - arca-explainer-video       Clean demo (45-90s), one-take story (10-30s), hype reel (12-20s)")
-        println("  - arca-product-launch        Repo, SaaS & brand launch films, real tokens, shot cards")
-        println("  - arca-art-motion            Storyboard lock, camera grammar, Vox/Kurzgesagt/3b1b/painterly, 6 gates")
-        println("  - arca-data-charts           Exact charts, candlesticks, infographics, ruler meters, --batch")
-        println("  - arca-logo-motion           Pixel -> minimal smooth SVG -> 20:50:30 logo reveal & alpha lockup")
-        println("  - arca-broll-overlays        Talking-head B-roll, --alpha lower thirds, SAM 2 subject separation")
-        println("  - arca-creative-coding       Canvas 2D particles, CLI typer, spotlight, vinyl, cloth, audio-reactive")
-        println("  - arca-3d-webgl              CSS 3D perspective, dolly-zoom illusion, GLSL ES 3.00 WebGL2, fisheye")
-        println("  - arca-remotion-compat       Frame-driven window.Remotion shim rendered zero-Chromium")
-        println("  - arca-sound-design          12 procedural SFX + DSP chain, beat alignment, -16 LUFS verification")
+        println("ArcaMotion Motion Skills Collection (16 curated skills + 26 references + 3 templates):")
+        println("  - arcamotion                 Core CLI, engine API contract, starter.html template")
+        println("  - arca-animation-principles  12 principles, easing/spring physics, art direction playbook")
+        println("  - arca-shot-cards            59+ categorized modular shot-card recipes (covering 124 patterns)")
+        println("  - arca-explainer-video       Clean demo (45-90s), one-take story (10-30s), hype reel + template")
+        println("  - arca-product-launch        Repo/SaaS/brand launch films, design-token extraction, story acts")
+        println("  - arca-art-motion            Camera grammar, 8 visual grammars, painterly recipes, color palettes")
+        println("  - arca-kinetic-typography    Masked rises, odometer counters, Ink Press monograph, lyric/captions")
+        println("  - arca-data-charts           Exact bar/line/candlestick charts, ruler meters, --variables/--batch")
+        println("  - arca-logo-motion           Pixel->minimal SVG, 20:50:30 timing, 6 brand personalities & reveals")
+        println("  - arca-svg-filters           Native SVG <filter> DAGs: gooey metaballs, RGB split, bloom, grain")
+        println("  - arca-lower-thirds          Broadcast nameplates, --alpha ProRes 4444/VP9 + lower-third.html")
+        println("  - arca-talking-head-broll    <video> B-roll layouts, transcript cues, SAM 2 behind-subject matte")
+        println("  - arca-creative-coding       Seeded Canvas 2D motifs: spotlight, vinyl, cloth, fish, audio peaks")
+        println("  - arca-3d-webgl              CSS 3D preserve-3d/dolly-zoom + headless GLSL ES 3.00 WebGL2")
+        println("  - arca-remotion-compat       Zero-Chromium window.Remotion shim & component migration guide")
+        println("  - arca-sound-design          12 procedural SFX + DSP chain, beat spotting, -16 LUFS verification")
         println("")
         println("Install into your AI coding agents:")
         println("  arcamotion skills install                        # all detected agents + ~/.agents/skills")

@@ -30,3 +30,7 @@ arcamotion check sketch.html
 arcamotion snapshot sketch.html --at 0.5,2.0,4.0 -o /tmp/sketch_qa
 arcamotion render sketch.html -f 60 -q high -o sketch.mp4
 ```
+
+## Deep References
+
+- [references/procedural-motifs.md](references/procedural-motifs.md) — Deterministic seeded PRNG plus 7 full procedural Canvas 2D motifs (volumetric spotlight, spinning vinyl turntable, printed cloth wave, swimming spine fish, audio-reactive spectrum via `__arca_audio_peaks`, CLI streaming typer, and Chladni standing waves).

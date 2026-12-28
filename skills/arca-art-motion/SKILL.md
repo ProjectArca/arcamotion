@@ -49,3 +49,10 @@ arcamotion check index.html
 arcamotion snapshot index.html --at 0.5,3,6,9,12 -o /tmp/art_qa
 arcamotion render index.html -f 30 -q high -o art-motion.mp4
 ```
+
+## Deep References
+
+- [references/camera-grammar.md](references/camera-grammar.md) — The 8 physical camera moves, shot-size contrast rules, 1080p safe margins, and the 6 anti-slop failure gates.
+- [references/visual-grammars.md](references/visual-grammars.md) — Complete style guides for 8 editorial & explainer grammars (Vox, Kurzgesagt, 3Blue1Brown, Keynote, Financial Times, Whiteboard, Ink Press Swiss, Kinetic Type).
+- [references/art-style-recipes.md](references/art-style-recipes.md) — 8 tactile painterly & print recipes (film grain, Ukiyo-e, Bauhaus, Risograph, Sumi-e watercolor, Blueprint, Cyber-Glass, CRT).
+- [references/color-palettes.md](references/color-palettes.md) — 8 broadcast-calibrated dark & light palettes engineered to survive H.264 YUV 4:2:0 compression cleanly.

@@ -45,3 +45,8 @@ arcamotion check index.html
 arcamotion snapshot index.html --at 0.5,2.5,5.5,9.0,14.0 -o /tmp/explainer_qa
 arcamotion render index.html -f 60 -q high -o explainer.mp4
 ```
+
+## Deep References & Starter Template
+
+- [references/pacing-modes.md](references/pacing-modes.md) — Detailed timing blueprints for Clean Demo (45–90s), One-Take Story (10–30s), and High-Energy Hype (12–20s), plus deterministic UI cursor & world-camera rigs.
+- [templates/hype-promo.html](templates/hype-promo.html) — Verified 12s 1080p60 beat-locked hype promo template with staggered stat cards and procedural SFX cues.

@@ -41,3 +41,8 @@ Inject dataset payloads via `--variables` or render 100 personalized charts via 
 arcamotion render chart.html --variables '{"title":"2026 Growth","values":[18,34,52,89]}' -o growth.mp4
 arcamotion render chart.html --batch reports.jsonl -q high
 ```
+
+## Deep References
+
+- [references/chart-recipes.md](references/chart-recipes.md) — Exact coordinate scales and recipes for animated bar/race charts, SVG line/area draws, OHLC candlesticks, radial gauges, ruler progress meters, and benchmark strips.
+- [references/data-pipeline.md](references/data-pipeline.md) — Parametric `window.__variables`, `--batch jobs.jsonl` mass rendering, and data-integrity verification checklist.

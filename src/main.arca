@@ -44,7 +44,7 @@ fn print_subcmd_help(subcmd: string) needs { Stdio } {
         println("  --start <sec> --end <sec> Render a sub-range of the composition")
         println("  -w, --workers <N>         Parallel chunk workers (default: CPU core count, max 16)")
         println("  --no-cache                Disable .arcamotion-cache chunk reuse")
-        println("  --variables <JSON>        Inject JSON variables into window.__vars for parametric renders")
+        println("  --variables <JSON>        Inject JSON variables into window.__variables for parametric renders")
         println("  --variables-file <path>   Load JSON variables from file")
         println("  --quiet, --json           Suppress progress output or emit structured JSON")
         return
@@ -67,7 +67,7 @@ fn print_subcmd_help(subcmd: string) needs { Stdio } {
     }
     if eq(subcmd, "skills") {
         println("Usage: arcamotion skills <list|install> [--agent all|claude|cursor|codex|antigravity|opencode|project]")
-        println("  Installs the bundled 12-skill ArcaMotion motion-graphics collection into AI coding agents.")
+        println("  Installs the bundled 16-skill ArcaMotion motion-graphics collection (with references & templates) into AI coding agents.")
         return
     }
     if eq(subcmd, "sfx") {
