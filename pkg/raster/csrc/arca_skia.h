@@ -105,6 +105,10 @@ typedef struct {
     void    (*font_draw)(int64_t sk_h, const char *text, double x, double y,
                          const char *family, double size, int weight, int64_t rgba,
                          double letter_spacing, double max_w, int align);
+
+    /* GPU-resident blur layer (avoids GPU->CPU->GPU readPixels round-trip!) */
+    void (*blur_layer_begin)(int64_t sk_h, double x, double y, double w, double h, double sigma);
+    void (*blur_layer_end)(int64_t sk_h);
 } ArcaSkiaApi;
 
 typedef const ArcaSkiaApi *(*ArcaSkiaGetApiFn)(void);

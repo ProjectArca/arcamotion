@@ -1709,6 +1709,7 @@ void arca_raster_backdrop_blur_rrect(int64_t h, double x, double y, double w, do
 #define ARCA_MAX_BLUR_LAYERS 8
 typedef struct {
     int active;
+    int is_skia_layer;
     int64_t dst_h;
     int64_t layer_h;
     int lx0, ly0, lx1, ly1;
@@ -1729,6 +1730,22 @@ int64_t arca_raster_blur_layer_begin(int64_t dst_h, double x, double y, double w
         if (!g_blur_layers[i].active) { slot = i; break; }
     }
     if (slot < 0) return 0;
+
+    /* Zero-copy GPU-resident Skia saveLayer blur on Ganesh Metal/GLESv3 (keeps CPU mode using fast 8x downsampled blur!) */
+    if (arca_skia_active() && arca_skia_mode() == ARCA_RASTER_MODE_SKIA_GPU
+        && arca_skia_api()->blur_layer_begin && arca_skia_api()->blur_layer_end) {
+        int64_t sh = arca_skia_buf_handle(dst_h);
+        if (sh > 0) {
+            arca_skia_api()->blur_layer_begin(sh, x, y, w, hh, blur_r);
+            ArcaBlurLayer *L = &g_blur_layers[slot];
+            memset(L, 0, sizeof(*L));
+            L->active = 1;
+            L->is_skia_layer = 1;
+            L->dst_h = dst_h;
+            L->layer_h = dst_h;
+            return dst_h;
+        }
+    }
 
     double det = dst->state.a * dst->state.d - dst->state.b * dst->state.c;
     double sc = (fabs(det) > 1e-12) ? sqrt(fabs(det)) : 1.0;
@@ -1773,6 +1790,7 @@ int64_t arca_raster_blur_layer_begin(int64_t dst_h, double x, double y, double w
 
     ArcaBlurLayer *L = &g_blur_layers[slot];
     L->active = 1;
+    L->is_skia_layer = 0;
     L->dst_h = dst_h;
     L->layer_h = layer_h;
     L->lx0 = lx0; L->ly0 = ly0; L->lx1 = lx1; L->ly1 = ly1;
@@ -1789,12 +1807,21 @@ int64_t arca_raster_blur_layer_begin(int64_t dst_h, double x, double y, double w
 
 int64_t arca_raster_blur_layer_end(int64_t layer_h) {
     int slot = -1;
-    for (int i = 0; i < ARCA_MAX_BLUR_LAYERS; i++) {
+    for (int i = ARCA_MAX_BLUR_LAYERS - 1; i >= 0; i--) {
         if (g_blur_layers[i].active && g_blur_layers[i].layer_h == layer_h) { slot = i; break; }
     }
     if (slot < 0) return 0;
     ArcaBlurLayer L = g_blur_layers[slot];
     g_blur_layers[slot].active = 0;
+
+    if (L.is_skia_layer) {
+        int64_t sh = arca_skia_buf_handle(L.dst_h);
+        if (sh > 0 && arca_skia_api() && arca_skia_api()->blur_layer_end) {
+            arca_skia_api()->blur_layer_end(sh);
+            arca_skia_mark_dirty(L.dst_h);
+        }
+        return L.dst_h;
+    }
 
     ArcaPixelBuf *lb = arca_raster_get_buf(layer_h);
     ArcaPixelBuf *dst = arca_raster_get_buf(L.dst_h);

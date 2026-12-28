@@ -969,6 +969,33 @@ static void sk_font_draw(int64_t sk_h, const char *text, double x, double y,
     );
 }
 
+static void sk_blur_layer_begin(int64_t sk_h, double x, double y, double w, double h, double sigma) {
+    SurfSlot *s = get_slot(sk_h);
+    if (!s) return;
+    SkPaint p;
+    p.setAlphaf(static_cast<float>(s->state.alpha));
+    p.setBlendMode(to_sk_blend(s->state.blend_mode));
+    if (sigma >= 0.35) {
+        p.setImageFilter(SkImageFilters::Blur(static_cast<SkScalar>(sigma), static_cast<SkScalar>(sigma),
+                                              SkTileMode::kClamp, nullptr));
+    }
+    double pad = std::ceil(sigma * 3.0) + 4.0;
+    SkRect bounds = SkRect::MakeXYWH(x - pad, y - pad, w + pad * 2.0, h + pad * 2.0);
+    SkCanvas::SaveLayerRec rec(&bounds, &p, 0);
+    s->surface->getCanvas()->saveLayer(rec);
+    s->stack.push_back(s->state);
+    s->state.alpha = 1.0;
+    s->state.blend_mode = ARCA_BLEND_NORMAL;
+}
+
+static void sk_blur_layer_end(int64_t sk_h) {
+    SurfSlot *s = get_slot(sk_h);
+    if (!s || s->stack.empty()) return;
+    s->state = s->stack.back();
+    s->stack.pop_back();
+    s->surface->getCanvas()->restore();
+}
+
 static const ArcaSkiaApi kApi = {
     ARCA_SKIA_ABI_VERSION,
     /* caps */ (1 /* CPU */ | (ARCA_SKIA_HAS_GANESH ? 2 : 0) | (ARCA_SKIA_HAS_PARAGRAPH ? 4 : 0) | 8 /* PathOps */ | 16 /* SkSL */),
@@ -1013,6 +1040,8 @@ static const ArcaSkiaApi kApi = {
     sk_font_register,
     sk_font_measure,
     sk_font_draw,
+    sk_blur_layer_begin,
+    sk_blur_layer_end,
 };
 
 } // namespace
