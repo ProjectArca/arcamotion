@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0] - 2026-12-28
+
+Universal Motion Engine parity release: real DOM/template/SVG/Path2D runtime, native SVG `<filter>` DAGs, CSS 3D `preserve-3d` depth sorting, native headless WebGL2 (macOS CGL + Linux EGL/GLESv3), standalone `.svg` & Lottie `.json`, timed `<track>` captions, `--alpha` ProRes 4444 / WebM VP9 export, `--batch` render farm, `window.Remotion` shim, 48 kHz procedural SFX + DSP chain, and a 19-skill AI Agent Skills Collection.
+
+### Added
+- **Full DOM & HyperFrames Compatibility (CR-14..CR-16):** Real `<template>.content`, `firstElementChild`, `element.children`, HTML entity decoding, SVG/Path2D live DOM sync, `arcamotion check` failing hard on `JS_ERROR` (exit 1), and cross-chunk JS error deduplication.
+- **Wave 1 — Rich CSS, Media & WAAPI:** CSS sprite `background-image`/`size`/`position`, directional borders & CSS triangles, `<pre>` multiline newlines, frame-accurate `<video>` layer (`data-start`, `data-trim-start`), `object-fit`, Web Animations API (`el.animate()`), and Linux WebP fallback.
+- **Wave 2 — Native SVG `<filter>` DAG & CSS 3D (`arca_svg_filter.c`, `arca_3d.c`):** Real pixel-buffer SVG filter graphs (`feGaussianBlur`, `feColorMatrix`, `feOffset`, `feComposite`, `feMerge`, `feTurbulence`, `feDisplacementMap`, `feDropShadow`, `feMorphology`, `feFlood`, `feBlend`) plus projective CSS 3D transforms (`perspective`, `transform-style: preserve-3d`, `backface-visibility`, depth sorting).
+- **Wave 3 — Native Headless WebGL2 (`arca_webgl.c`):** Full GLSL ES 3.00 offscreen FBO engine with hardware instancing (`drawArraysInstanced`) via macOS built-in CGL OpenGL Core and Linux zero-link-dep `dlopen` surfaceless EGL/GLESv3 (GPU or Mesa `llvmpipe`).
+- **Wave 4–5 — Universal Formats & Automation:** Standalone `.svg` & Lottie v5 `.json` input, `.srt`/`.vtt` `<track>` captions, `--alpha` transparent ProRes 4444 (`.mov`) & VP9 (`.webm`) export, `--batch jobs.jsonl` parametric render farm, built-in `window.Remotion` shim, and `window.__arca_audio_peaks(src, buckets)`.
+- **Procedural 48 kHz SFX Synthesizer & DSP Chain (`arca_sound_fx.c`):** 12 built-in motion-graphics SFX presets (`whoosh`, `swoosh`, `pop`, `click`, `impact`, `subdrop`, `chime`, `shimmer`, `riser`, `pad`, `glitch`, `typewriter`) usable inline (`<audio src="sfx:whoosh" data-fx="lowpass=1800;reverb=0.35;compress;limit">`) or via `arcamotion sfx gen`.
+- **19-Skill AI Agent Collection (`arcamotion skills install`):** Curated, zero-bloat 19-skill collection (`54` files with 32 deep `references/` & 3 verified HTML `templates/`), including the 12-dimension `arca-grill-composer`, `arca-viral-hooks`, and `arca-captions-subtitles`. Bundled inside release archives for offline install into Claude Code, Cursor, Codex, Antigravity, OpenCode, or `.agents/skills`.
+- **18 Verified Examples & Clean `bench/`:** Added 15 new runnable examples covering all 19 skills (including the `9:16` 45s `comic-ink` `examples/grill-comic-reel/`) and cleaned `bench/` to benchmark scripts and reports only.
+
 ## [0.2.1] - 2026-12-28
 
 Tool trustworthiness, cache correctness, CSS diagnostics & CLI ergonomics release (addressing real-world Linux review feedback CR-8 through CR-13).

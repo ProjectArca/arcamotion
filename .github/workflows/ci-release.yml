@@ -25,11 +25,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install ffmpeg & fonts (Linux)
+      - name: Install ffmpeg, fonts & Mesa EGL/GLES (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-dejavu-core build-essential
+          sudo apt-get install -y ffmpeg fonts-dejavu-core build-essential libegl1 libgles2 libgl1-mesa-dri
 
       - name: Install ffmpeg (macOS)
         if: runner.os == 'macOS'
@@ -90,7 +90,7 @@ jobs:
           cat <<'EOF' > "$TMP_TEST/test.html"
           <!DOCTYPE html><html><head><style>
           body { width: 640px; height: 360px; background: #0b1026; }
-          .pill { white-space: nowrap; object-fit: cover; padding: 8px 16px; background: #1e293b; color: #fff; }
+          .pill { white-space: nowrap; grid-template-areas: "a b"; padding: 8px 16px; background: #1e293b; color: #fff; }
           </style></head><body><div data-width="640" data-height="360" data-fps="30" data-duration="2"><div class="pill">Hello Multi Word Pill</div></div></body></html>
           EOF
           ./build/arcamotion check "$TMP_TEST/test.html" | grep -q "UNSUPPORTED_CSS"
@@ -104,9 +104,15 @@ jobs:
           ./build/arcamotion cache clean "$TMP_TEST"
           test ! -d "$TMP_TEST/.arcamotion-cache"
           rm -rf "$TMP_TEST"
-          # Audio + GSAP renders
+          # Audio + GSAP + Skills + SFX + v0.3.0 capability checks
+          ./build/arcamotion sfx list
+          ./build/arcamotion skills list
+          ./build/arcamotion check examples/grill-comic-reel/index.html
+          ./build/arcamotion check examples/svg-filters-goo/index.html
           ./build/arcamotion snapshot examples/audio-sfx/index.html --at 1.5 -o /tmp/snap_audio.png
           test -s /tmp/snap_audio.png
+          ./build/arcamotion snapshot examples/grill-comic-reel/index.html --at 0.8 -o /tmp/snap_grill.png
+          test -s /tmp/snap_grill.png
           ./build/arcamotion render examples/audio-sfx/index.html --no-cache -o /tmp/audio_sfx.mp4
           ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,nb_frames,duration -of compact /tmp/audio_sfx.mp4
           ./build/arcamotion render examples/motion-cards/index.html -f 30 --end 1.5 --no-cache -o /tmp/motion_cards.mp4
@@ -132,6 +138,7 @@ jobs:
           chmod +x "${STAGE}/arcamotion"
           cp README.md CHANGELOG.md "${STAGE}/"
           cp -R docs "${STAGE}/docs"
+          cp -R skills "${STAGE}/skills"
           tar -C dist -czf "dist/arcamotion-${TAG}-${LABEL}.tar.gz" "arcamotion-${TAG}-${LABEL}"
           ls -lh "dist/arcamotion-${TAG}-${LABEL}.tar.gz"
           rm -rf "${STAGE}"
