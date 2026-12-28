@@ -2,6 +2,7 @@
  * Uses single-header stb_truetype + stb_image + stb_image_write (zero external apt/pkg-config deps).
  */
 #include "arca_raster.h"
+#include "arca_skia.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <math.h>
@@ -255,6 +256,10 @@ static void ensure_system_fonts(void) {
 }
 
 int64_t arca_font_register(const char *path, const char *family_alias, int64_t weight) {
+    if (arca_skia_active() && arca_skia_api()->font_register) {
+        int64_t r = arca_skia_api()->font_register(path, family_alias, (int)weight);
+        if (r) return r;
+    }
     ensure_system_fonts();
     return (int64_t)load_font_file(path, family_alias, (int)(weight > 0 ? weight : 400));
 }
@@ -297,6 +302,9 @@ static LoadedFont *resolve_font(const char *family, int64_t weight) {
 
 double arca_font_measure(const char *text, const char *family, double size, int64_t weight, double letter_spacing) {
     if (!text || !text[0]) return 0.0;
+    if (arca_skia_active() && arca_skia_api()->font_measure) {
+        return arca_skia_api()->font_measure(text, family, size, (int)weight, letter_spacing);
+    }
     double sz = size > 1.0 ? size : 16.0;
 
     uint64_t mk = 14695981039346656037ULL;
@@ -343,6 +351,14 @@ void arca_font_draw(int64_t buf_h, const char *text, double x, double y,
                     int64_t rgba, double letter_spacing, double max_w, int64_t align) {
     ArcaPixelBuf *b = arca_raster_get_buf(buf_h);
     if (!b || !text || !text[0]) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(buf_h);
+        if (sh > 0 && arca_skia_api()->font_draw) {
+            arca_skia_api()->font_draw(sh, text, x, y, family, size, (int)weight, rgba, letter_spacing, max_w, (int)align);
+            arca_skia_mark_dirty(buf_h);
+            return;
+        }
+    }
     uint8_t sr = (uint8_t)((rgba >> 24) & 0xFF);
     uint8_t sg = (uint8_t)((rgba >> 16) & 0xFF);
     uint8_t sb = (uint8_t)((rgba >> 8) & 0xFF);
@@ -532,6 +548,7 @@ int64_t arca_raster_load_image(const char *path) {
 int64_t arca_raster_save_png(int64_t buf_h, const char *path) {
     ArcaPixelBuf *b = arca_raster_get_buf(buf_h);
     if (!b || !path || !path[0]) return 0;
+    arca_skia_sync_buf(buf_h, b->pixels, b->width, b->height);
     int ok = stbi_write_png(path, b->width, b->height, 4, b->pixels, b->width * 4);
     return ok ? 1 : 0;
 }

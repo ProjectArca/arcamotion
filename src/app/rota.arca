@@ -290,7 +290,7 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
     while cur < f_end {
         let cend = if cur + chunk_frames < f_end { cur + chunk_frames } else { f_end }
         let cname = if !o.no_cache {
-            chunk_cache_key(p, cur, cend, o.quality + "_" + o.codec, o.crf, ext)
+            chunk_cache_key(p, cur, cend, o.quality + "_" + o.codec + "_" + o.raster_backend, o.crf, ext)
         } else {
             "tmp_chunk_" + to_string(t0) + "_" + to_string(cidx) + "." + ext
         }
@@ -326,6 +326,7 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
                 + " -q " + o.quality
                 + " --format " + o.format
                 + " --codec " + o.codec
+                + " --raster " + o.raster_backend
             if o.crf >= 0 { cmd = cmd + " --crf " + to_string(o.crf) }
             if o.alpha { cmd = cmd + " --alpha" }
             if !is_empty(o.vars_json) { cmd = cmd + " --variables '" + o.vars_json + "'" }

@@ -13,6 +13,7 @@ export struct RenderOpts {
     format: string,      // mp4 | webm | mov | gif | webp | png-sequence
     quality: string,     // draft | looks | standard | high | delivery
     codec: string,       // h264 | h265 | vp9 | prores | native
+    raster_backend: string, // auto | native | skia | skia-cpu | skia-gpu
     width: i64,
     height: i64,
     fps: i64,
@@ -48,6 +49,7 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
         format: "mp4",
         quality: "standard",
         codec: "h264",
+        raster_backend: "auto",
         width: 0,
         height: 0,
         fps: 0,
@@ -103,6 +105,8 @@ export fn parse_args() -> RenderOpts needs { Fs, Process, Stdio } {
             o.format = lower(argv(i + 1)); i = i + 2
         } else if eq(a, "--codec") && i + 1 < n {
             o.codec = lower(argv(i + 1)); i = i + 2
+        } else if eq(a, "--raster") && i + 1 < n {
+            o.raster_backend = lower(argv(i + 1)); i = i + 2
         } else if eq(a, "--resolution") && i + 1 < n {
             let res = lower(argv(i + 1))
             if eq(res, "4k") || eq(res, "2160p") { o.width = 3840; o.height = 2160 }

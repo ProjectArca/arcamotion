@@ -1,7 +1,8 @@
 /// ArcaMotion CLI Entrypoint — Native Motion-Graphics Renderer in Pure Arca.
 
 import {
-    create, destroy, cpu_count, exec_status, raster_backend_info, gl_backend_info, generate_sfx
+    create, destroy, cpu_count, exec_status, raster_backend_info, gl_backend_info,
+    set_raster_backend, skia_backend_info, generate_sfx
 } from "raster"
 import { jsc_create, jsc_eval, jsc_destroy, jsc_backend_info } from "jsc"
 import { eq, is_empty, to_string, ends_with } from "std/string"
@@ -16,7 +17,7 @@ fn print_usage() needs { Stdio } {
     println("Usage:")
     println("  arcamotion render <folder|page.html|scene.svg|anim.json> [-o film.mp4] [-f 30|60] [-q draft|looks|standard|high|delivery]")
     println("             [--format mp4|webm|mov|gif|webp|png-sequence] [--alpha] [--resolution 1920x1080|4k] [--start S] [--end E]")
-    println("             [--codec h264|h265|vp9|prores] [--hw] [--crf N] [--native] [-w N] [--no-cache]")
+    println("             [--codec h264|h265|vp9|prores] [--hw] [--crf N] [--native] [--raster auto|native|skia|skia-gpu] [-w N] [--no-cache]")
     println("             [--variables JSON] [--variables-file path] [--batch jobs.jsonl] [--quiet] [--json]")
     println("  arcamotion check <page.html> [--json]")
     println("  arcamotion snapshot <page.html> [--at 0,1,2] [-o out.png]")
@@ -37,6 +38,7 @@ fn print_subcmd_help(subcmd: string) needs { Stdio } {
         println("  -q, --quality <tier>      draft | looks | standard | high | delivery (default: standard)")
         println("  --format <fmt>            mp4 | webm | mov | gif | png-sequence")
         println("  --codec <name>            h264 | h265 | vp9 | prores | h264_videotoolbox")
+        println("  --raster <backend>        auto | native | skia | skia-cpu | skia-gpu (default: auto)")
         println("  --hw, --videotoolbox      Use Apple VideoToolbox hardware H.264 encoder (macOS)")
         println("  --native                  Use built-in zero-FFmpeg pure-Arca H.264 Baseline draft encoder")
         println("  --crf <N>                 Override encoder CRF value")
@@ -140,6 +142,21 @@ fn run_sfx(action: string, preset: string, dur: f64, out_path: string) -> i64 ne
     return 1
 }
 
+fn ensure_raster_backend(mode: string) -> bool needs { Stdio } {
+    if set_raster_backend(mode) == 1 {
+        return true
+    }
+    if eq(mode, "skia") || eq(mode, "skia-cpu") || eq(mode, "skia-gpu") {
+        println("error: requested raster backend '" + mode + "' is not available.")
+        println("  Skia plugin status: " + skia_backend_info())
+        println("  Build locally:      ./skia-backend/build.sh")
+        println("  Or set env var:     ARCAMOTION_SKIA_LIB=/path/to/libarca_skia.{dylib,so}")
+        return false
+    }
+    println("error: unknown --raster backend '" + mode + "'. Use auto, native, skia, skia-cpu, or skia-gpu.")
+    return false
+}
+
 fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
     let cpus = cpu_count()
     let ff_ok = exec_status("ffmpeg -version >/dev/null 2>&1") == 0
@@ -152,6 +169,7 @@ fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
     if buf > 0 { destroy(buf) }
     let all_ok = rast_ok && js_ok
     let rast_info = raster_backend_info()
+    let skia_info = skia_backend_info()
     let jsc_info = jsc_backend_info()
     let gl_info = gl_backend_info()
 
@@ -160,12 +178,13 @@ fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
         let ff_s = if ff_ok { "true" } else { "false" }
         let js_s = if js_ok { "true" } else { "false" }
         let rs_s = if rast_ok { "true" } else { "false" }
-        println("{\"ok\":" + ok_s + ",\"version\":\"0.3.0\",\"arca\":\"0.2.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"jsc_backend\":\"" + jsc_info + "\",\"raster\":" + rs_s + ",\"raster_backend\":\"" + rast_info + "\",\"webgl2_backend\":\"" + gl_info + "\"}")
+        println("{\"ok\":" + ok_s + ",\"version\":\"0.3.0\",\"arca\":\"0.2.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"jsc_backend\":\"" + jsc_info + "\",\"raster\":" + rs_s + ",\"raster_backend\":\"" + rast_info + "\",\"skia_backend\":\"" + skia_info + "\",\"webgl2_backend\":\"" + gl_info + "\"}")
     } else {
         println("arcamotion doctor")
         println("  version:      0.3.0 (Arca 0.2.0)")
         println("  cpu cores:    " + to_string(cpus))
         println("  raster:       " + (if rast_ok { "ok (" + rast_info + ")" } else { "FAILED (rebuild with C backend: arca build --backend=c -O3 -o build/arcamotion src/main.arca)" }))
+        println("  skia:         " + skia_info)
         println("  webgl2:       " + gl_info)
         println("  javascript:   " + (if js_ok { "ok (" + jsc_info + ")" } else { "FAILED (JS backend '" + jsc_info + "' failed self-test; supported on macOS JSC and Linux QuickJS-NG)" }))
         println("  ffmpeg:       " + (if ff_ok { "ok" } else { "not found (install ffmpeg via brew/apt for libx264/VT/audio, or pass --native for draft H.264)" }))
@@ -204,15 +223,19 @@ fn main() -> i64 needs { Fs, Process, Stdio, Clock } {
         return run_cache(o.sub_action, o.input)
     }
     if eq(o.subcmd, "render") {
+        if !ensure_raster_backend(o.raster_backend) { return 1 }
         return run_render(o)
     }
     if eq(o.subcmd, "piece") {
+        if !ensure_raster_backend(o.raster_backend) { return 1 }
         return run_piece(o)
     }
     if eq(o.subcmd, "check") {
+        if !ensure_raster_backend(o.raster_backend) { return 1 }
         return run_check(o)
     }
     if eq(o.subcmd, "snapshot") {
+        if !ensure_raster_backend(o.raster_backend) { return 1 }
         return run_snapshot(o)
     }
     print_usage()

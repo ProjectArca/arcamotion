@@ -64,6 +64,13 @@ extern fn arca_raster_load_image(path: string) -> i64
 extern fn arca_raster_save_png(buf_h: i64, path: string) -> i64
 extern fn arca_raster_backend_info() -> string
 extern fn arca_gl_backend_info() -> string
+extern fn arca_raster_set_backend(mode: string) -> i64
+extern fn arca_skia_backend_info() -> string
+extern fn arca_raster_clip_path_svg(h: i64, svg_d: string, even_odd: i64)
+extern fn arca_raster_fill_gradient_conic(h: i64, x: f64, y: f64, w: f64, hh: f64, radius: f64, cx_rel: f64, cy_rel: f64, angle_deg: f64, stops: string)
+extern fn arca_raster_path_stroke_ex(h: i64, svg_d: string, sw: f64, cap: i64, join: i64, dash_csv: string, rgba: i64)
+extern fn arca_raster_path_op_svg(d_a: string, d_b: string, op: i64) -> string
+extern fn arca_raster_draw_sksl(h: i64, sksl_src: string, x: f64, y: f64, w: f64, hh: f64, uniforms_csv: string) -> i64
 
 extern fn arca_media_pipe_open(cmd: string) -> i64
 extern fn arca_media_pipe_write_rgba(pipe_h: i64, buf_h: i64) -> i64
@@ -162,6 +169,13 @@ export fn load_image(path: string) -> i64 needs { Fs, Stdio } { return arca_rast
 export fn save_png(buf_h: i64, path: string) -> bool needs { Fs, Stdio } { return arca_raster_save_png(buf_h, path) == 1 }
 export fn raster_backend_info() -> string needs { Stdio } { return arca_raster_backend_info() }
 export fn gl_backend_info() -> string needs { Stdio } { return arca_gl_backend_info() }
+export fn set_raster_backend(mode: string) -> i64 needs { Stdio } { return arca_raster_set_backend(mode) }
+export fn skia_backend_info() -> string needs { Stdio } { return arca_skia_backend_info() }
+export fn clip_path_svg(h: i64, svg_d: string, even_odd: i64) needs { Stdio } { arca_raster_clip_path_svg(h, svg_d, even_odd) }
+export fn fill_gradient_conic(h: i64, x: f64, y: f64, w: f64, hh: f64, radius: f64, cx_rel: f64, cy_rel: f64, angle_deg: f64, stops: string) needs { Stdio } { arca_raster_fill_gradient_conic(h, x, y, w, hh, radius, cx_rel, cy_rel, angle_deg, stops) }
+export fn path_stroke_ex(h: i64, svg_d: string, sw: f64, cap: i64, join: i64, dash_csv: string, rgba: i64) needs { Stdio } { arca_raster_path_stroke_ex(h, svg_d, sw, cap, join, dash_csv, rgba) }
+export fn path_op_svg(d_a: string, d_b: string, op: i64) -> string needs { Stdio } { return arca_raster_path_op_svg(d_a, d_b, op) }
+export fn draw_sksl(h: i64, sksl_src: string, x: f64, y: f64, w: f64, hh: f64, uniforms_csv: string) -> bool needs { Stdio } { return arca_raster_draw_sksl(h, sksl_src, x, y, w, hh, uniforms_csv) == 1 }
 
 export fn pipe_open(cmd: string) -> i64 needs { Process } { return arca_media_pipe_open(cmd) }
 export fn pipe_write_rgba(pipe_h: i64, buf_h: i64) -> bool needs { Process } { return arca_media_pipe_write_rgba(pipe_h, buf_h) == 1 }

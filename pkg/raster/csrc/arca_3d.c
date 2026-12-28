@@ -3,6 +3,7 @@
  * via exact 4x4 projection and 3x3 inverse projective homography bilinear sampling.
  */
 #include "arca_raster.h"
+#include "arca_skia.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -128,6 +129,8 @@ int64_t arca_raster_layer3d_end(int64_t layer_h, double persp, double px, double
     ArcaPixelBuf *dst = arca_raster_get_buf(fr.dst_h);
     ArcaPixelBuf *src = arca_raster_get_buf(layer_h);
     if (!dst || !src) { arca_raster_destroy(layer_h); return fr.dst_h; }
+    arca_skia_sync_buf(fr.dst_h, dst->pixels, dst->width, dst->height);
+    arca_skia_sync_buf(layer_h, src->pixels, src->width, src->height);
 
     double x0, y0, x1, y1, x2, y2, x3, y3;
     proj_corner(fr.bx, fr.by, ox, oy, tx, ty, tz, rx_rad, ry_rad, rz_rad, sx, sy, persp, px, py, &x0, &y0);
@@ -215,6 +218,7 @@ int64_t arca_raster_layer3d_end(int64_t layer_h, double persp, double px, double
         }
     }
 
+    arca_skia_push_buf_pixels(fr.dst_h, dst->pixels, dst->width, dst->height);
     arca_raster_destroy(layer_h);
     return fr.dst_h;
 }

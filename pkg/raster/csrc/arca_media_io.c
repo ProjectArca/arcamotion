@@ -1,5 +1,6 @@
 /* Arca first-party media I/O, binary builder, FFmpeg stdin pipe, and POSIX worker spawning. */
 #include "arca_raster.h"
+#include "arca_skia.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -64,6 +65,7 @@ int64_t arca_media_pipe_write_rgba(int64_t pipe_h, int64_t buf_h) {
     if (pipe_h <= 0 || pipe_h >= MAX_PIPES || !g_pipes[pipe_h].in_use) return 0;
     ArcaPixelBuf *b = arca_raster_get_buf(buf_h);
     if (!b || !b->pixels) return 0;
+    arca_skia_sync_buf(buf_h, b->pixels, b->width, b->height);
     size_t n = (size_t)b->width * (size_t)b->height * 4;
     size_t w = fwrite(b->pixels, 1, n, g_pipes[pipe_h].fp);
     return w == n ? 1 : 0;
@@ -73,6 +75,7 @@ int64_t arca_media_pipe_write_yuv420(int64_t pipe_h, int64_t buf_h) {
     if (pipe_h <= 0 || pipe_h >= MAX_PIPES || !g_pipes[pipe_h].in_use) return 0;
     ArcaPixelBuf *b = arca_raster_get_buf(buf_h);
     if (!b || !b->pixels) return 0;
+    arca_skia_sync_buf(buf_h, b->pixels, b->width, b->height);
     ArcaPipeSlot *p = &g_pipes[pipe_h];
     int w = b->width & ~1;
     int h = b->height & ~1;

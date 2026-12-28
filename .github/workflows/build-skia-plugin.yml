@@ -1,0 +1,106 @@
+name: Build Skia Plugin
+
+on:
+  workflow_dispatch:
+    inputs:
+      skia_tag:
+        description: "JetBrains/skia-pack release tag"
+        required: false
+        default: "m144-e2e6623374-4"
+      publish_release:
+        description: "Attach libarca_skia tarballs to a GitHub Release"
+        type: boolean
+        required: false
+        default: false
+      release_tag:
+        description: "GitHub Release tag (e.g. skia-m144)"
+        required: false
+        default: "skia-m144"
+
+permissions:
+  contents: write
+
+jobs:
+  build-plugin:
+    name: Build libarca_skia (${{ matrix.slug }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            slug: macos-arm64
+            lib: libarca_skia.dylib
+            arca_asset: ""
+          - os: ubuntu-latest
+            slug: linux-x86_64
+            lib: libarca_skia.so
+            arca_asset: "true"
+
+    steps:
+      - name: Checkout ArcaMotion
+        uses: actions/checkout@v4
+
+      - name: Install Linux Skia link deps (fontconfig, freetype, EGL/GLESv3)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang libfontconfig1-dev libfreetype6-dev libegl1-mesa-dev libgles2-mesa-dev \
+            libgl1-mesa-dri libegl1 libgles2 unzip curl
+
+      - name: Build libarca_skia plugin
+        env:
+          SKIA_TAG: ${{ github.event.inputs.skia_tag || 'm144-e2e6623374-4' }}
+          CXX: clang++
+        run: |
+          chmod +x skia-backend/build.sh
+          ./skia-backend/build.sh
+
+      - name: Verify exported ABI symbol (arca_skia_get_api)
+        run: |
+          nm -g skia-backend/dist/${{ matrix.lib }} | grep arca_skia_get_api
+
+      - name: Package tarball & SHA-256
+        run: |
+          mkdir -p out
+          cp skia-backend/dist/${{ matrix.lib }} out/
+          tar -czf "libarca_skia-${{ matrix.slug }}.tar.gz" -C out "${{ matrix.lib }}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "libarca_skia-${{ matrix.slug }}.tar.gz" > "SHA256SUMS-${{ matrix.slug }}.txt"
+          else
+            shasum -a 256 "libarca_skia-${{ matrix.slug }}.tar.gz" > "SHA256SUMS-${{ matrix.slug }}.txt"
+          fi
+          cat "SHA256SUMS-${{ matrix.slug }}.txt"
+          ls -lh "libarca_skia-${{ matrix.slug }}.tar.gz"
+
+      - name: Upload plugin artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libarca_skia-${{ matrix.slug }}
+          path: |
+            libarca_skia-${{ matrix.slug }}.tar.gz
+            SHA256SUMS-${{ matrix.slug }}.txt
+
+  publish:
+    if: github.event.inputs.publish_release == 'true'
+    needs: build-plugin
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download plugin artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Combine SHA256SUMS and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.release_tag || 'skia-m144' }}
+        run: |
+          mkdir -p dist
+          find artifacts -name '*.tar.gz' -exec cp {} dist/ \;
+          cat artifacts/*/SHA256SUMS-*.txt > dist/SHA256SUMS.txt
+          ls -lh dist/
+          gh release create "$TAG" dist/* --title "ArcaMotion Optional Skia Plugin ($TAG)" \
+            --notes "Optional runtime Skia backend plugin (CPU Raster + Ganesh Metal/EGL-GLESv3). Drop next to the arcamotion binary or set ARCAMOTION_SKIA_LIB." || \
+          gh release upload "$TAG" dist/* --clobber

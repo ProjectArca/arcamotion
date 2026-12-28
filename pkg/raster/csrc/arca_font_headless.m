@@ -6,6 +6,7 @@
 #import <CoreText/CoreText.h>
 #import <ImageIO/ImageIO.h>
 #include "arca_raster.h"
+#include "arca_skia.h"
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -75,6 +76,10 @@ static void clean_family(const char *in, char *out, size_t cap) {
 }
 
 int64_t arca_font_register(const char *path, const char *family_alias, int64_t weight) {
+    if (arca_skia_active() && arca_skia_api()->font_register) {
+        int64_t r = arca_skia_api()->font_register(path, family_alias, (int)weight);
+        if (r) return r;
+    }
     @autoreleasepool {
         if (!path || !path[0]) return 0;
         NSString *nsPath = [NSString stringWithUTF8String:path];
@@ -180,6 +185,9 @@ static CFAttributedStringRef make_attr_str(const char *text, CTFontRef font, dou
 
 double arca_font_measure(const char *text, const char *family, double size, int64_t weight, double letter_spacing) {
     if (!text || !text[0]) return 0.0;
+    if (arca_skia_active() && arca_skia_api()->font_measure) {
+        return arca_skia_api()->font_measure(text, family, size, (int)weight, letter_spacing);
+    }
     uint64_t mk = 14695981039346656037ULL;
     mk = fnv1a_str(mk, text);
     mk = fnv1a_str(mk, family ? family : "");
@@ -210,6 +218,14 @@ void arca_font_draw(int64_t buf_h, const char *text, double x, double y,
                     int64_t rgba, double letter_spacing, double max_w, int64_t align) {
     ArcaPixelBuf *b = arca_raster_get_buf(buf_h);
     if (!b || !text || !text[0]) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(buf_h);
+        if (sh > 0 && arca_skia_api()->font_draw) {
+            arca_skia_api()->font_draw(sh, text, x, y, family, size, (int)weight, rgba, letter_spacing, max_w, (int)align);
+            arca_skia_mark_dirty(buf_h);
+            return;
+        }
+    }
     uint8_t sr = (uint8_t)((rgba >> 24) & 0xFF);
     uint8_t sg = (uint8_t)((rgba >> 16) & 0xFF);
     uint8_t sb = (uint8_t)((rgba >> 8) & 0xFF);
@@ -369,6 +385,7 @@ int64_t arca_raster_save_png(int64_t buf_h, const char *path) {
     @autoreleasepool {
         ArcaPixelBuf *b = arca_raster_get_buf(buf_h);
         if (!b || !b->pixels || !path || !path[0]) return 0;
+        arca_skia_sync_buf(buf_h, b->pixels, b->width, b->height);
         size_t sz = (size_t)b->width * (size_t)b->height * 4;
         CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
         CGDataProviderRef prov = CGDataProviderCreateWithData(NULL, b->pixels, sz, NULL);

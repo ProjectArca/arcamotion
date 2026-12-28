@@ -2,6 +2,7 @@
  * SVG/Canvas 2D vector path engine, CSS filters, tile hasher, and BT.709 YUV420p converter.
  */
 #include "arca_raster.h"
+#include "arca_skia.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdint.h>
@@ -32,6 +33,10 @@ extern void arca_font_draw(int64_t buf_h, const char *text, double x, double y,
                            const char *family, double size, int64_t weight,
                            int64_t rgba, double letter_spacing, double max_w, int64_t align);
 void arca_raster_fill_circle(int64_t h, double cx, double cy, double r, int64_t rgba);
+void arca_raster_clip_path_svg(int64_t h, const char *svg_d, int64_t even_odd);
+void arca_raster_fill_gradient_conic(int64_t h, double x, double y, double w, double hh, double radius,
+                                     double cx_rel, double cy_rel, double angle_deg, const char *stops_str);
+void arca_raster_path_stroke_ex(int64_t h, const char *svg_d, double sw, int64_t cap, int64_t join, const char *dash_csv, int64_t rgba);
 
 static inline int clamp_i(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 static inline double clamp_d(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -72,6 +77,9 @@ int64_t arca_raster_alloc_buf(int w, int h) {
             g_bufs[i].height = h;
             g_bufs[i].pixels = px;
             state_identity(&g_bufs[i].state, w, h);
+            if (arca_skia_active()) {
+                arca_skia_buf_create((int64_t)i, w, h);
+            }
             return (int64_t)i;
         }
     }
@@ -85,6 +93,7 @@ int64_t arca_raster_create(int64_t w, int64_t h) {
 void arca_raster_destroy(int64_t h) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b) return;
+    arca_skia_buf_destroy(h);
     free(b->pixels);
     memset(b, 0, sizeof(ArcaPixelBuf));
 }
@@ -210,6 +219,14 @@ static inline void fill_span_rgba(uint8_t *row, int x0, int x1, uint8_t sr, uint
 void arca_raster_clear(int64_t h, int64_t rgba) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->clear) {
+            arca_skia_api()->clear(sh, rgba);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     uint8_t r, g, bl, a;
     unpack_rgba(rgba, &r, &g, &bl, &a);
     uint32_t px = (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)bl << 16) | ((uint32_t)a << 24);
@@ -230,12 +247,20 @@ void arca_raster_save(int64_t h) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || b->stack_top >= ARCA_RASTER_MAX_STACK) return;
     b->stack[b->stack_top++] = b->state;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->save) arca_skia_api()->save(sh);
+    }
 }
 
 void arca_raster_restore(int64_t h) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || b->stack_top <= 0) return;
     b->state = b->stack[--b->stack_top];
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->restore) arca_skia_api()->restore(sh);
+    }
 }
 
 void arca_raster_reset_state(int64_t h) {
@@ -243,6 +268,10 @@ void arca_raster_reset_state(int64_t h) {
     if (!b) return;
     b->stack_top = 0;
     state_identity(&b->state, b->width, b->height);
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->reset_state) arca_skia_api()->reset_state(sh);
+    }
 }
 
 void arca_raster_translate(int64_t h, double tx, double ty) {
@@ -251,6 +280,10 @@ void arca_raster_translate(int64_t h, double tx, double ty) {
     ArcaRasterState *s = &b->state;
     s->tx += s->a * tx + s->c * ty;
     s->ty += s->b * tx + s->d * ty;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->translate) arca_skia_api()->translate(sh, tx, ty);
+    }
 }
 
 void arca_raster_scale(int64_t h, double sx, double sy) {
@@ -259,6 +292,10 @@ void arca_raster_scale(int64_t h, double sx, double sy) {
     ArcaRasterState *s = &b->state;
     s->a *= sx; s->b *= sx;
     s->c *= sy; s->d *= sy;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->scale) arca_skia_api()->scale(sh, sx, sy);
+    }
 }
 
 void arca_raster_rotate(int64_t h, double rad) {
@@ -271,6 +308,10 @@ void arca_raster_rotate(int64_t h, double rad) {
     double nc = -s->a * sn + s->c * cs;
     double nd = -s->b * sn + s->d * cs;
     s->a = na; s->b = nb; s->c = nc; s->d = nd;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->rotate) arca_skia_api()->rotate(sh, rad);
+    }
 }
 
 void arca_raster_concat(int64_t h, double a, double bb, double c, double d, double tx, double ty) {
@@ -284,29 +325,49 @@ void arca_raster_concat(int64_t h, double a, double bb, double c, double d, doub
     double ntx = s->a * tx + s->c * ty + s->tx;
     double nty = s->b * tx + s->d * ty + s->ty;
     s->a = na; s->b = nb; s->c = nc; s->d = nd; s->tx = ntx; s->ty = nty;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->concat) arca_skia_api()->concat(sh, a, bb, c, d, tx, ty);
+    }
 }
 
 void arca_raster_set_alpha(int64_t h, double alpha) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b) return;
     b->state.alpha = clamp_d(alpha, 0.0, 1.0);
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->set_alpha) arca_skia_api()->set_alpha(sh, b->state.alpha);
+    }
 }
 
 void arca_raster_mul_alpha(int64_t h, double alpha) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b) return;
     b->state.alpha = clamp_d(b->state.alpha * alpha, 0.0, 1.0);
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->mul_alpha) arca_skia_api()->mul_alpha(sh, alpha);
+    }
 }
 
 void arca_raster_set_blend(int64_t h, int64_t mode) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b) return;
     b->state.blend_mode = (int)mode;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->set_blend) arca_skia_api()->set_blend(sh, (int)mode);
+    }
 }
 
 void arca_raster_clip_rect(int64_t h, double x, double y, double w, double hh) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->clip_rect) arca_skia_api()->clip_rect(sh, x, y, w, hh);
+    }
     double x0, y0, x1, y1;
     xform_pt(&b->state, x, y, &x0, &y0);
     xform_pt(&b->state, x + w, y + hh, &x1, &y1);
@@ -544,9 +605,41 @@ static int cmp_hit(const void *a, const void *b) {
     return da < db ? -1 : (da > db ? 1 : 0);
 }
 
+/* Serialize current subpath builder into an SVG `d` string for Skia dispatch. */
+static char *build_current_path_svg(void) {
+    if (g_subs_len <= 0 || g_pts_len <= 0) return NULL;
+    size_t cap = (size_t)g_pts_len * 32 + (size_t)g_subs_len * 8 + 16;
+    char *buf = (char *)malloc(cap);
+    if (!buf) return NULL;
+    size_t pos = 0;
+    for (int si = 0; si < g_subs_len; si++) {
+        int st = g_subs[si].start, cnt = g_subs[si].count;
+        if (cnt <= 0) continue;
+        pos += (size_t)snprintf(buf + pos, cap - pos, "M%.3f %.3f", g_pts[st].x, g_pts[st].y);
+        for (int k = 1; k < cnt && pos + 40 < cap; k++) {
+            pos += (size_t)snprintf(buf + pos, cap - pos, "L%.3f %.3f", g_pts[st + k].x, g_pts[st + k].y);
+        }
+        if (g_subs[si].closed && pos + 4 < cap) buf[pos++] = 'Z';
+    }
+    buf[pos] = '\0';
+    return buf;
+}
+
 void arca_raster_path_fill(int64_t h, int64_t rgba, int64_t even_odd) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || g_pts_len < 3) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->path_fill_svg) {
+            char *d = build_current_path_svg();
+            if (d) {
+                arca_skia_api()->path_fill_svg(sh, d, rgba, (int)even_odd);
+                free(d);
+                arca_skia_mark_dirty(h);
+                return;
+            }
+        }
+    }
     uint8_t sr, sg, sb, sa0;
     unpack_rgba(rgba, &sr, &sg, &sb, &sa0);
     uint8_t sa = (uint8_t)clamp_i((int)round((double)sa0 * b->state.alpha), 0, 255);
@@ -624,6 +717,14 @@ void arca_raster_path_fill(int64_t h, int64_t rgba, int64_t even_odd) {
 void arca_raster_draw_line(int64_t h, double x0, double y0, double x1, double y1, double sw, int64_t rgba) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || sw <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->draw_line) {
+            arca_skia_api()->draw_line(sh, x0, y0, x1, y1, sw, rgba);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     uint8_t sr, sg, sb, sa0;
     unpack_rgba(rgba, &sr, &sg, &sb, &sa0);
     uint8_t sa = (uint8_t)clamp_i((int)round((double)sa0 * b->state.alpha), 0, 255);
@@ -694,6 +795,18 @@ void arca_raster_draw_line(int64_t h, double x0, double y0, double x1, double y1
 }
 
 void arca_raster_path_stroke(int64_t h, double sw, int64_t rgba) {
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->path_stroke_svg) {
+            char *d = build_current_path_svg();
+            if (d) {
+                arca_skia_api()->path_stroke_svg(sh, d, sw, ARCA_CAP_ROUND, ARCA_JOIN_ROUND, "", rgba);
+                free(d);
+                arca_skia_mark_dirty(h);
+                return;
+            }
+        }
+    }
     for (int si = 0; si < g_subs_len; si++) {
         int st = g_subs[si].start, cnt = g_subs[si].count;
         if (cnt < 2) continue;
@@ -717,6 +830,14 @@ void arca_raster_path_stroke(int64_t h, double sw, int64_t rgba) {
 void arca_raster_fill_rect(int64_t h, double x, double y, double w, double hh, int64_t rgba) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || w <= 0.0 || hh <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->fill_rect) {
+            arca_skia_api()->fill_rect(sh, x, y, w, hh, rgba);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     if (!is_axis_aligned(&b->state)) {
         arca_raster_path_begin(h);
         arca_raster_path_move(h, x, y);
@@ -763,6 +884,14 @@ static inline double sdf_rrect(double px, double py, double cx, double cy, doubl
 void arca_raster_fill_rrect(int64_t h, double x, double y, double w, double hh, double radius, int64_t rgba) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || w <= 0.0 || hh <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->fill_rrect) {
+            arca_skia_api()->fill_rrect(sh, x, y, w, hh, radius, rgba);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     if (radius <= 0.5 && is_axis_aligned(&b->state)) {
         arca_raster_fill_rect(h, x, y, w, hh, rgba);
         return;
@@ -839,6 +968,14 @@ void arca_raster_fill_rrect(int64_t h, double x, double y, double w, double hh, 
 void arca_raster_stroke_rrect(int64_t h, double x, double y, double w, double hh, double radius, double bw, int64_t rgba) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || w <= 0.0 || hh <= 0.0 || bw <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->stroke_rrect) {
+            arca_skia_api()->stroke_rrect(sh, x, y, w, hh, radius, bw, rgba);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     if (!is_axis_aligned(&b->state)) {
         uint8_t sr, sg, sb, sa0;
         unpack_rgba(rgba, &sr, &sg, &sb, &sa0);
@@ -931,10 +1068,26 @@ void arca_raster_stroke_rrect(int64_t h, double x, double y, double w, double hh
 }
 
 void arca_raster_fill_circle(int64_t h, double cx, double cy, double r, int64_t rgba) {
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->fill_circle) {
+            arca_skia_api()->fill_circle(sh, cx, cy, r, rgba);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     arca_raster_fill_rrect(h, cx - r, cy - r, r * 2.0, r * 2.0, r, rgba);
 }
 
 void arca_raster_stroke_circle(int64_t h, double cx, double cy, double r, double bw, int64_t rgba) {
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->stroke_circle) {
+            arca_skia_api()->stroke_circle(sh, cx, cy, r, bw, rgba);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     arca_raster_stroke_rrect(h, cx - r, cy - r, r * 2.0, r * 2.0, r, bw, rgba);
 }
 
@@ -999,6 +1152,14 @@ void arca_raster_fill_gradient_linear(int64_t h, double x, double y, double w, d
                                       double angle_deg, const char *stops_str) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || w <= 0.0 || hh <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->fill_gradient_linear) {
+            arca_skia_api()->fill_gradient_linear(sh, x, y, w, hh, radius, angle_deg, stops_str ? stops_str : "");
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     GradStop stops[16];
     int nstops = parse_stops(stops_str, stops, 16);
     if (nstops == 0) return;
@@ -1125,6 +1286,14 @@ void arca_raster_fill_gradient_radial(int64_t h, double x, double y, double w, d
                                       double gcx_rel, double gcy_rel, double gr_rel, const char *stops_str) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || w <= 0.0 || hh <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->fill_gradient_radial) {
+            arca_skia_api()->fill_gradient_radial(sh, x, y, w, hh, radius, gcx_rel, gcy_rel, gr_rel, stops_str ? stops_str : "");
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     GradStop stops[16];
     int nstops = parse_stops(stops_str, stops, 16);
     if (nstops == 0) return;
@@ -1170,6 +1339,14 @@ void arca_raster_box_shadow(int64_t h, double x, double y, double w, double hh, 
                             double ox, double oy, double blur, double spread, int64_t rgba) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || w <= 0.0 || hh <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->box_shadow) {
+            arca_skia_api()->box_shadow(sh, x, y, w, hh, radius, ox, oy, blur, spread, rgba);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     uint8_t sr, sg, sb, sa0;
     unpack_rgba(rgba, &sr, &sg, &sb, &sa0);
     uint8_t sa = (uint8_t)clamp_i((int)round((double)sa0 * b->state.alpha), 0, 255);
@@ -1390,6 +1567,14 @@ static inline void sample_bilinear_rgba(const uint8_t *buf, int w, int h, double
 void arca_raster_blur(int64_t h, double radius) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || radius < 0.5) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->blur) {
+            arca_skia_api()->blur(sh, radius);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     size_t sz = (size_t)b->width * (size_t)b->height * 4;
     if (!ensure_blur_scratch(sz)) return;
     gaussian_blur_3pass(b->pixels, g_blur_s1, b->width, b->height, radius);
@@ -1399,6 +1584,14 @@ void arca_raster_blur(int64_t h, double radius) {
 void arca_raster_backdrop_blur_rrect(int64_t h, double x, double y, double w, double hh, double radius, double blur_r) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || w <= 0.0 || hh <= 0.0 || blur_r < 0.5) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->backdrop_blur_rrect) {
+            arca_skia_api()->backdrop_blur_rrect(sh, x, y, w, hh, radius, blur_r);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     double alpha = clamp_d(b->state.alpha, 0.0, 1.0);
     if (alpha <= 0.002) return;
 
@@ -1571,6 +1764,12 @@ int64_t arca_raster_blur_layer_begin(int64_t dst_h, double x, double y, double w
     lb->state.blend_mode = ARCA_BLEND_NORMAL;
     lb->state.clip_x0 = 0; lb->state.clip_y0 = 0;
     lb->state.clip_x1 = lw; lb->state.clip_y1 = lh;
+    if (arca_skia_active()) {
+        int64_t lsh = arca_skia_buf_handle(layer_h);
+        if (lsh > 0 && arca_skia_api()->concat) {
+            arca_skia_api()->concat(lsh, lb->state.a, lb->state.b, lb->state.c, lb->state.d, lb->state.tx, lb->state.ty);
+        }
+    }
 
     ArcaBlurLayer *L = &g_blur_layers[slot];
     L->active = 1;
@@ -1602,6 +1801,10 @@ int64_t arca_raster_blur_layer_end(int64_t layer_h) {
     if (!lb || !dst) {
         if (lb) arca_raster_destroy(layer_h);
         return L.dst_h;
+    }
+    if (arca_skia_active()) {
+        arca_skia_sync_buf(layer_h, lb->pixels, lb->width, lb->height);
+        arca_skia_sync_buf(L.dst_h, dst->pixels, dst->width, dst->height);
     }
 
     int lw = lb->width, lh = lb->height;
@@ -1641,6 +1844,9 @@ int64_t arca_raster_blur_layer_end(int64_t layer_h) {
         }
     }
 
+    if (arca_skia_active()) {
+        arca_skia_push_buf_pixels(L.dst_h, dst->pixels, dst->width, dst->height);
+    }
     arca_raster_destroy(layer_h);
     return L.dst_h;
 }
@@ -1649,6 +1855,14 @@ int64_t arca_raster_blur_layer_end(int64_t layer_h) {
 void arca_raster_color_filter(int64_t h, double brightness, double contrast, double saturate, double grayscale, double invert) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->color_filter) {
+            arca_skia_api()->color_filter(sh, brightness, contrast, saturate, grayscale, invert);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     size_t n = (size_t)b->width * (size_t)b->height;
     uint8_t *p = b->pixels;
     for (size_t i = 0; i < n; i++, p += 4) {
@@ -1684,6 +1898,14 @@ void arca_raster_color_filter(int64_t h, double brightness, double contrast, dou
 void arca_raster_grain(int64_t h, int64_t seed, double intensity) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || intensity <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->grain) {
+            arca_skia_api()->grain(sh, seed, intensity);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     uint64_t s = (uint64_t)seed * 6364136223846793005ULL + 1442695040888963407ULL;
     int amp = clamp_i((int)round(intensity * 64.0), 1, 64);
     size_t n = (size_t)b->width * (size_t)b->height;
@@ -1702,6 +1924,17 @@ void arca_raster_blit(int64_t dst_h, int64_t src_h, double dx, double dy, double
     ArcaPixelBuf *dst = arca_raster_get_buf(dst_h);
     ArcaPixelBuf *src = arca_raster_get_buf(src_h);
     if (!dst || !src || dw <= 0.0 || dh <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t dsh = arca_skia_buf_handle(dst_h);
+        if (dsh > 0 && arca_skia_api()->blit_rgba) {
+            arca_skia_sync_buf(src_h, src->pixels, src->width, src->height);
+            arca_skia_api()->blit_rgba(dsh, src->pixels, src->width, src->height,
+                                       0.0, 0.0, (double)src->width, (double)src->height,
+                                       dx, dy, dw, dh, alpha, (int)blend_mode);
+            arca_skia_mark_dirty(dst_h);
+            return;
+        }
+    }
     double eff_a = clamp_d(alpha * dst->state.alpha, 0.0, 1.0);
     if (eff_a <= 0.001) return;
 
@@ -1741,6 +1974,17 @@ void arca_raster_blit_subrect(int64_t dst_h, int64_t src_h,
     ArcaPixelBuf *dst = arca_raster_get_buf(dst_h);
     ArcaPixelBuf *src = arca_raster_get_buf(src_h);
     if (!dst || !src || dw <= 0.0 || dh <= 0.0 || sw <= 0.0 || sh <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t dsh = arca_skia_buf_handle(dst_h);
+        if (dsh > 0 && arca_skia_api()->blit_rgba) {
+            arca_skia_sync_buf(src_h, src->pixels, src->width, src->height);
+            int bm = (blend_mode > 0) ? (int)blend_mode : dst->state.blend_mode;
+            arca_skia_api()->blit_rgba(dsh, src->pixels, src->width, src->height,
+                                       sx, sy, sw, sh, dx, dy, dw, dh, alpha, bm);
+            arca_skia_mark_dirty(dst_h);
+            return;
+        }
+    }
 
     double eff_a = clamp_d(alpha * dst->state.alpha, 0.0, 1.0);
     if (eff_a <= 0.001) return;
@@ -1778,6 +2022,14 @@ void arca_raster_blit_subrect(int64_t dst_h, int64_t src_h,
 void arca_raster_fill_border_sides(int64_t h, double x, double y, double w, double hh,
                                    double bt, double br, double bb, double bl,
                                    int64_t ct, int64_t cr, int64_t cb, int64_t cl) {
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->fill_border_sides) {
+            arca_skia_api()->fill_border_sides(sh, x, y, w, hh, bt, br, bb, bl, ct, cr, cb, cl);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
     /* Pure CSS border triangle when content box is tiny and borders form a triangle */
     if (w <= 2.0 && hh <= 2.0 && (bt > 0.0 || br > 0.0 || bb > 0.0 || bl > 0.0)) {
         double tw = bl + br, th = bt + bb;
@@ -1934,6 +2186,10 @@ void arca_raster_exec_canvas_cmds(int64_t h, const char *cmds, double ox, double
     int64_t fill_rgba = 0xFFFFFFFFLL;
     int64_t stroke_rgba = 0xFFFFFFFFLL;
     double line_w = 1.0;
+    int line_cap = ARCA_CAP_BUTT;
+    int line_join = ARCA_JOIN_MITER;
+    char dash_csv[128];
+    dash_csv[0] = '\0';
     double base_alpha = b->state.alpha;
 
     int has_circle = 0;
@@ -1994,13 +2250,51 @@ void arca_raster_exec_canvas_cmds(int64_t h, const char *cmds, double ox, double
         } else if (op == 'P') {
             if (has_circle) arca_raster_fill_circle(h, circ_x, circ_y, circ_r, fill_rgba);
             else arca_raster_path_fill(h, fill_rgba, 0);
+        } else if (op == 'e') {
+            if (has_circle) arca_raster_fill_circle(h, circ_x, circ_y, circ_r, fill_rgba);
+            else arca_raster_path_fill(h, fill_rgba, 1);
         } else if (op == 'D') {
             if (has_circle) arca_raster_stroke_circle(h, circ_x, circ_y, circ_r, line_w, stroke_rgba);
-            else if (g_subs_len == 1 && g_subs[0].count == 2 && !g_subs[0].closed) {
+            else if (arca_skia_active() && (line_cap != ARCA_CAP_BUTT || line_join != ARCA_JOIN_MITER || dash_csv[0])) {
+                char *sd = build_current_path_svg();
+                if (sd) {
+                    arca_raster_path_stroke_ex(h, sd, line_w, line_cap, line_join, dash_csv, stroke_rgba);
+                    free(sd);
+                }
+            } else if (g_subs_len == 1 && g_subs[0].count == 2 && !g_subs[0].closed) {
                 arca_raster_draw_line(h, g_pts[0].x, g_pts[0].y, g_pts[1].x, g_pts[1].y, line_w, stroke_rgba);
             } else {
                 arca_raster_path_stroke(h, line_w, stroke_rgba);
             }
+        } else if (op == 'a') {
+            line_cap = fast_int(&p);
+        } else if (op == 'b') {
+            line_join = fast_int(&p);
+        } else if (op == 'c') {
+            size_t k = 0;
+            while (*p && *p != '\n' && *p != ';' && k + 1 < sizeof(dash_csv)) dash_csv[k++] = *p++;
+            dash_csv[k] = '\0';
+        } else if (op == 'd') {
+            int eo = fast_int(&p);
+            char *sd = build_current_path_svg();
+            if (sd) {
+                arca_raster_clip_path_svg(h, sd, eo);
+                free(sd);
+            }
+        } else if (op == 'f') {
+            double gx = fast_f64(&p), gy = fast_f64(&p), gw = fast_f64(&p), gh = fast_f64(&p);
+            double gr = fast_f64(&p), gcx = fast_f64(&p), gcy = fast_f64(&p), gang = fast_f64(&p);
+            while (*p == ' ') p++;
+            const char *ss = p;
+            const char *end = ss;
+            while (*end && *end != '\n' && *end != ';') end++;
+            size_t slen = (size_t)(end - ss);
+            char sbuf[512];
+            if (slen >= sizeof(sbuf)) slen = sizeof(sbuf) - 1;
+            memcpy(sbuf, ss, slen); sbuf[slen] = '\0';
+            arca_raster_fill_gradient_conic(h, gx, gy, gw, gh, gr, gcx, gcy, gang, sbuf);
+            p = end;
+            continue;
         } else if (op == 'V') {
             arca_raster_save(h);
         } else if (op == 'E') {
@@ -2053,10 +2347,113 @@ void arca_raster_exec_canvas_cmds(int64_t h, const char *cmds, double ox, double
     arca_raster_restore(h);
 }
 
+/* Skia-unlocked extension APIs (clean fallback when running native backend) */
+void arca_raster_clip_path_svg(int64_t h, const char *svg_d, int64_t even_odd) {
+    if (!svg_d || !svg_d[0]) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->clip_path_svg) {
+            arca_skia_api()->clip_path_svg(sh, svg_d, (int)even_odd);
+        }
+    }
+}
+
+void arca_raster_fill_gradient_conic(int64_t h, double x, double y, double w, double hh, double radius,
+                                     double cx_rel, double cy_rel, double angle_deg, const char *stops_str) {
+    ArcaPixelBuf *b = arca_raster_get_buf(h);
+    if (!b || w <= 0.0 || hh <= 0.0) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->fill_gradient_conic) {
+            arca_skia_api()->fill_gradient_conic(sh, x, y, w, hh, radius, cx_rel, cy_rel, angle_deg, stops_str ? stops_str : "");
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
+    /* Portable native fallback for conic-gradient */
+    GradStop stops[16];
+    int nstops = parse_stops(stops_str, stops, 16);
+    if (nstops == 0) return;
+    double x0, y0, x1, y1;
+    xform_pt(&b->state, x, y, &x0, &y0);
+    xform_pt(&b->state, x + w, y + hh, &x1, &y1);
+    if (x0 > x1) { double t = x0; x0 = x1; x1 = t; }
+    if (y0 > y1) { double t = y0; y0 = y1; y1 = t; }
+    double sw = x1 - x0, sh = y1 - y0;
+    double rs = fmin(fmax(radius, 0.0) * fabs(b->state.a), fmin(sw, sh) * 0.5);
+    double bcx = (x0 + x1) * 0.5, bcy = (y0 + y1) * 0.5, hw = sw * 0.5, hhh = sh * 0.5;
+    double gcx = x0 + sw * cx_rel, gcy = y0 + sh * cy_rel;
+    double off = (angle_deg - 90.0) * M_PI / 180.0;
+    int ix0 = clamp_i((int)floor(x0), b->state.clip_x0, b->state.clip_x1);
+    int iy0 = clamp_i((int)floor(y0), b->state.clip_y0, b->state.clip_y1);
+    int ix1 = clamp_i((int)ceil(x1), b->state.clip_x0, b->state.clip_x1);
+    int iy1 = clamp_i((int)ceil(y1), b->state.clip_y0, b->state.clip_y1);
+    for (int py = iy0; py < iy1; py++) {
+        uint8_t *row = b->pixels + (size_t)py * (size_t)b->width * 4;
+        double dy = (double)py + 0.5 - gcy;
+        for (int px = ix0; px < ix1; px++) {
+            double cov = 1.0;
+            if (rs > 0.5) {
+                double d = sdf_rrect(px + 0.5, py + 0.5, bcx, bcy, hw, hhh, rs);
+                if (d >= 0.5) continue;
+                cov = clamp_d(0.5 - d, 0.0, 1.0);
+            }
+            double ang = atan2(dy, (double)px + 0.5 - gcx) - off;
+            double t = fmod(ang / (2.0 * M_PI), 1.0);
+            if (t < 0.0) t += 1.0;
+            uint8_t cr, cg, cb, ca;
+            eval_gradient(stops, nstops, t, &cr, &cg, &cb, &ca);
+            uint8_t ea = (uint8_t)round((double)ca * b->state.alpha * cov);
+            if (ea) blend_pixel_mode(row + (size_t)px * 4, cr, cg, cb, ea, b->state.blend_mode);
+        }
+    }
+}
+
+void arca_raster_path_stroke_ex(int64_t h, const char *svg_d, double sw, int64_t cap, int64_t join, const char *dash_csv, int64_t rgba) {
+    if (!svg_d || !svg_d[0]) return;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->path_stroke_svg) {
+            arca_skia_api()->path_stroke_svg(sh, svg_d, sw, (int)cap, (int)join, dash_csv ? dash_csv : "", rgba);
+            arca_skia_mark_dirty(h);
+            return;
+        }
+    }
+    arca_raster_path_begin(h);
+    arca_raster_path_svg_d(h, svg_d);
+    arca_raster_path_stroke(h, sw, rgba);
+}
+
+const char *arca_raster_path_op_svg(const char *d_a, const char *d_b, int64_t op) {
+    static char s_op_buf[65536];
+    s_op_buf[0] = '\0';
+    if (!d_a || !d_b) return s_op_buf;
+    if (arca_skia_active() && arca_skia_api()->path_op_svg) {
+        if (arca_skia_api()->path_op_svg(d_a, d_b, (int)op, s_op_buf, (int)sizeof(s_op_buf))) {
+            return s_op_buf;
+        }
+    }
+    return s_op_buf;
+}
+
+int64_t arca_raster_draw_sksl(int64_t h, const char *sksl_src, double x, double y, double w, double hh, const char *uniforms_csv) {
+    if (!sksl_src || !sksl_src[0]) return 0;
+    if (arca_skia_active()) {
+        int64_t sh = arca_skia_buf_handle(h);
+        if (sh > 0 && arca_skia_api()->draw_sksl) {
+            int ok = arca_skia_api()->draw_sksl(sh, sksl_src, x, y, w, hh, uniforms_csv ? uniforms_csv : "");
+            if (ok) arca_skia_mark_dirty(h);
+            return ok ? 1 : 0;
+        }
+    }
+    return 0;
+}
+
 /* Tile cache & frame hashing (FNV-1a 64-bit) */
 int64_t arca_raster_frame_hash(int64_t h) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || !b->pixels) return 0;
+    arca_skia_sync_buf(h, b->pixels, b->width, b->height);
     uint64_t hash = 14695981039346656037ULL;
     const uint64_t *q = (const uint64_t *)b->pixels;
     size_t n = ((size_t)b->width * (size_t)b->height * 4) / 8;
@@ -2070,6 +2467,7 @@ int64_t arca_raster_frame_hash(int64_t h) {
 int64_t arca_raster_tile_hash(int64_t h, int64_t tx, int64_t ty, int64_t tw, int64_t th) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || !b->pixels) return 0;
+    arca_skia_sync_buf(h, b->pixels, b->width, b->height);
     int x0 = clamp_i((int)tx, 0, b->width);
     int y0 = clamp_i((int)ty, 0, b->height);
     int x1 = clamp_i((int)(tx + tw), 0, b->width);
@@ -2090,13 +2488,17 @@ void arca_raster_copy_buf(int64_t dst_h, int64_t src_h) {
     ArcaPixelBuf *d = arca_raster_get_buf(dst_h);
     ArcaPixelBuf *s = arca_raster_get_buf(src_h);
     if (!d || !s || d->width != s->width || d->height != s->height) return;
+    arca_skia_sync_buf(src_h, s->pixels, s->width, s->height);
     memcpy(d->pixels, s->pixels, (size_t)d->width * (size_t)d->height * 4);
+    arca_skia_push_buf_pixels(dst_h, d->pixels, d->width, d->height);
 }
 
 void arca_raster_copy_tile(int64_t dst_h, int64_t src_h, int64_t tx, int64_t ty, int64_t tw, int64_t th) {
     ArcaPixelBuf *d = arca_raster_get_buf(dst_h);
     ArcaPixelBuf *s = arca_raster_get_buf(src_h);
     if (!d || !s || d->width != s->width || d->height != s->height) return;
+    arca_skia_sync_buf(src_h, s->pixels, s->width, s->height);
+    arca_skia_sync_buf(dst_h, d->pixels, d->width, d->height);
     int x0 = clamp_i((int)tx, 0, d->width);
     int y0 = clamp_i((int)ty, 0, d->height);
     int x1 = clamp_i((int)(tx + tw), 0, d->width);
@@ -2106,11 +2508,13 @@ void arca_raster_copy_tile(int64_t dst_h, int64_t src_h, int64_t tx, int64_t ty,
         size_t off = ((size_t)y * (size_t)d->width + (size_t)x0) * 4;
         memcpy(d->pixels + off, s->pixels + off, row_bytes);
     }
+    arca_skia_push_buf_pixels(dst_h, d->pixels, d->width, d->height);
 }
 
 int64_t arca_raster_pixel_at(int64_t h, int64_t x, int64_t y) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || x < 0 || y < 0 || x >= b->width || y >= b->height) return 0;
+    arca_skia_sync_buf(h, b->pixels, b->width, b->height);
     const uint8_t *p = b->pixels + ((size_t)y * (size_t)b->width + (size_t)x) * 4;
     return ((int64_t)p[0] << 24) | ((int64_t)p[1] << 16) | ((int64_t)p[2] << 8) | (int64_t)p[3];
 }
@@ -2118,8 +2522,10 @@ int64_t arca_raster_pixel_at(int64_t h, int64_t x, int64_t y) {
 void arca_raster_set_pixel(int64_t h, int64_t x, int64_t y, int64_t rgba) {
     ArcaPixelBuf *b = arca_raster_get_buf(h);
     if (!b || x < 0 || y < 0 || x >= b->width || y >= b->height) return;
+    arca_skia_sync_buf(h, b->pixels, b->width, b->height);
     uint8_t *p = b->pixels + ((size_t)y * (size_t)b->width + (size_t)x) * 4;
     unpack_rgba(rgba, &p[0], &p[1], &p[2], &p[3]);
+    arca_skia_push_buf_pixels(h, b->pixels, b->width, b->height);
 }
 
 /* ARM64 NEON BT.709 limited-range RGBA8 -> YUV420p converter

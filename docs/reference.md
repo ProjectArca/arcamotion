@@ -128,3 +128,37 @@ arcamotion cache clean ./my-video
 - **Lightweight / typical motion graphics** (cards, kinetic typography, CSS `@keyframes`, GSAP, moderate shadows): **60–125 fps** (`1280×720`–`1920×1080`) on 4–8 CPU cores.
 - **Heavy full-screen blur & frosted glass** (multiple large `filter: blur(70px)` orbs + 12× `backdrop-filter: blur(22px)` + `92px` shadows at `1080p`): **~10–11 fps** on CPU (`libx264`), or **~16.6 fps** with `--hw` VideoToolbox on Apple M3.
 - **Quality tier tradeoff:** `-q standard` (`veryfast`, CRF 20) is ideal for rapid iteration; `-q high` (`medium`, CRF 16) increases `libx264` CPU time noticeably for final masters.
+
+---
+
+## 5. Optional Skia Rendering Backend (`--raster`) & `window.CanvasKit`
+
+ArcaMotion keeps its tiny default binary (`~466 KB` macOS / `1.15 MB` Linux tarball) using the first-party C/NEON + CoreText/`stb` rasterizer. When browser-grade vector shaping, arbitrary path clipping, stroke caps/joins/dashes, `SkPathOps`, SkSL shaders, or Ganesh GPU acceleration are desired, drop the optional **`libarca_skia.{dylib,so}`** plugin next to `arcamotion` (or set `ARCAMOTION_SKIA_LIB`).
+
+### Backend Modes (`--raster` or `ARCAMOTION_RASTER`)
+| Mode | Behavior |
+|---|---|
+| `auto` (default) | Uses native fast-path; `arcamotion doctor` reports whether `libarca_skia` is installed. |
+| `native` | Forces first-party C/NEON + CoreText (macOS) / `stb_truetype` (Linux). |
+| `skia` / `skia-cpu` | Forces Skia CPU raster (`SkSurfaces::Raster`). Fails fast with exit `1` if plugin is missing. |
+| `skia-gpu` | Forces Skia Ganesh GPU (Metal on macOS, surfaceless EGL/GLESv3 on Linux). Fails fast with exit `1` if plugin or GPU capability is missing. |
+
+### Plugin Search Order (`dlopen`)
+1. `$ARCAMOTION_SKIA_LIB`
+2. `<arcamotion_dir>/libarca_skia.{dylib,so}`
+3. `<arcamotion_dir>/../lib/libarca_skia.{dylib,so}`
+4. `~/.local/lib/arcamotion/libarca_skia.{dylib,so}`
+5. System loader paths (`libarca_skia.{dylib,so}`)
+
+### Building `libarca_skia` Locally or via CI
+- **Local:** `./skia-backend/build.sh` (downloads pinned `JetBrains/skia-pack` tag `m144-e2e6623374-4`; zero local `gn`/`ninja` needed).
+- **CI:** Run the manual **Build Skia Plugin** GitHub Actions workflow (`.github/workflows/build-skia-plugin.yml`) for `macos-arm64` and `linux-x86_64`.
+- **Linux runtime prerequisites (for `skia-gpu`):** `libfontconfig1 libfreetype6 libegl1 libgles2 libgl1-mesa-dri` (Debian/Ubuntu).
+
+### `window.CanvasKit` Compatibility Shim
+ArcaMotion exposes a lightweight built-in `window.CanvasKit` + `CanvasKitInit()` facade on both `native` and `skia` backends:
+- `MakeSurface(w, h)`, `MakeSWCanvasSurface`, `MakeWebGLCanvasSurface`, `MakeCanvasSurface`
+- `MakePaint()` (`setColor`, `setStyle`, `setStrokeWidth`, `setStrokeCap`, `setStrokeJoin`, `setAlphaf`, `setBlendMode`, `setShader`, `setPathEffect`)
+- `MakePath()` / `Path.MakeFromSVGString(d)` (`moveTo`, `lineTo`, `quadTo`, `cubicTo`, `addRect`, `addRRect`, `addCircle`, `addOval`, `close`, `setFillType`, `op()`)
+- `PathEffect.MakeDash`, `Shader.MakeLinearGradient` / `MakeRadialGradient` / `MakeSweepGradient`, `RuntimeEffect.Make(sksl)`
+- Enums: `PaintStyle`, `StrokeCap`, `StrokeJoin`, `FillType`, `PathOp`, `TileMode`, `FilterMode`, `MipmapMode`, `BlurStyle`, `BlendMode`.

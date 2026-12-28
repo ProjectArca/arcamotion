@@ -3,6 +3,7 @@
  * feMerge, feFlood, feTurbulence (Perlin fractalNoise/turbulence), feDisplacementMap.
  */
 #include "arca_raster.h"
+#include "arca_skia.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdint.h>
@@ -169,6 +170,7 @@ int64_t arca_raster_svg_filter_end(int64_t layer_h, const char *ops_spec) {
     SvgFilterFrame fr = g_flt_stack[--g_flt_depth];
     ArcaPixelBuf *sg = arca_raster_get_buf(layer_h);
     if (!sg) return fr.dst_h;
+    arca_skia_sync_buf(layer_h, sg->pixels, sg->width, sg->height);
 
     int w = sg->width, h = sg->height;
     size_t npix = (size_t)w * (size_t)h;
@@ -417,6 +419,11 @@ int64_t arca_raster_svg_filter_end(int64_t layer_h, const char *ops_spec) {
     }
 
     if (last_h > 0) {
+        ArcaPixelBuf *lb_out = arca_raster_get_buf(last_h);
+        if (lb_out && arca_skia_active()) {
+            /* Ensure C-composited filter result is uploaded to Skia destination via blit */
+            arca_skia_buf_destroy(last_h);
+        }
         arca_raster_blit(fr.dst_h, last_h, (double)fr.rx, (double)fr.ry, (double)fr.rw, (double)fr.rh, 1.0, 0);
     }
 
