@@ -22,70 +22,70 @@ import { Document, DomNode, get_attr, node_direct_text, find_tag } from "@/dom/h
 import { ComputedStyle } from "@/dom/style"
 import { LayoutBox } from "@/dom/layout"
 
-fn svg_color(raw: string, fallback: i64) -> i64 {
+function svg_color(raw: string, fallback: i64): i64 {
     if is_empty(raw) { return fallback }
     if eq(lower(trim(raw)), "none") { return 0 }
     let c = parse_color(raw)
     return if c >= 0 { c } else { fallback }
 }
 
-fn norm_svg_args(raw: string) -> string {
-    let mut s = trim(replace(raw, ",", " "))
+function norm_svg_args(raw: string): string {
+    let s = trim(replace(raw, ",", " "))
     while contains(s, "  ") { s = replace(s, "  ", " ") }
     return s
 }
 
-fn find_node_by_dom_id(doc: Document, want_id: string) -> i64 {
+function find_node_by_dom_id(doc: Document, want_id: string): i64 {
     if is_empty(want_id) { return -1 }
-    let n = doc.nodes.len()
-    let mut i: i64 = 1
+    const n = doc.nodes.len()
+    let i: i64 = 1
     while i < n {
-        let nd = doc.nodes.get(i)
+        const nd = doc.nodes.get(i)
         if !nd.is_text && eq(nd.dom_id, want_id) { return i }
         i = i + 1
     }
     return -1
 }
 
-fn extract_url_id(val: string) -> string {
-    let p = find(val, "url(#")
+function extract_url_id(val: string): string {
+    const p = find(val, "url(#")
     if p < 0 { return "" }
-    let e = find(slice(val, p + 5), ")")
+    const e = find(slice(val, p + 5), ")")
     if e <= 0 { return "" }
     return trim(sub(val, p + 5, p + 5 + e))
 }
 
-fn compile_svg_filter_spec(doc: Document, filter_nid: i64) -> string {
-    let fn_nd = doc.nodes.get(filter_nid)
-    let mut spec = ""
-    let mut c = fn_nd.first_child
+function compile_svg_filter_spec(doc: Document, filter_nid: i64): string {
+    const fn_nd = doc.nodes.get(filter_nid)
+    let spec = ""
+    let c = fn_nd.first_child
     while c >= 0 {
-        let ch = doc.nodes.get(c)
+        const ch = doc.nodes.get(c)
         if !ch.is_text {
-            let t = lower(ch.tag)
-            let in1 = get_attr(ch.attrs, "in")
-            let res = get_attr(ch.attrs, "result")
+            const t = lower(ch.tag)
+            const in1 = get_attr(ch.attrs, "in")
+            const res = get_attr(ch.attrs, "result")
             if eq(t, "fegaussianblur") {
-                let sd = get_attr(ch.attrs, "stddeviation")
-                let mut sds = trim(replace(sd, ",", " "))
+                const sd = get_attr(ch.attrs, "stddeviation")
+                let sds = trim(replace(sd, ",", " "))
                 while contains(sds, "  ") { sds = replace(sds, "  ", " ") }
-                let sx = if !is_empty(sds) { split(sds, " ", 0) } else { "0" }
-                let sy = if split_count(sds, " ") >= 2 { split(sds, " ", 1) } else { sx }
+                const sx = if !is_empty(sds) { split(sds, " ", 0) } else { "0" }
+                const sy = if split_count(sds, " ") >= 2 { split(sds, " ", 1) } else { sx }
                 spec = spec + "BLUR|" + in1 + "|" + sx + "|" + sy + "|" + res + "\n"
             } else if eq(t, "fecolormatrix") {
-                let vals = get_attr(ch.attrs, "values")
+                const vals = get_attr(ch.attrs, "values")
                 spec = spec + "CMAT|" + in1 + "|" + vals + "|" + res + "\n"
             } else if eq(t, "feoffset") {
-                let dx = get_attr(ch.attrs, "dx")
-                let dy = get_attr(ch.attrs, "dy")
+                const dx = get_attr(ch.attrs, "dx")
+                const dy = get_attr(ch.attrs, "dy")
                 spec = spec + "OFF|" + in1 + "|" + (if is_empty(dx) { "0" } else { dx }) + "|" + (if is_empty(dy) { "0" } else { dy }) + "|" + res + "\n"
             } else if eq(t, "fecomposite") {
-                let in2 = get_attr(ch.attrs, "in2")
-                let op = lower(get_attr(ch.attrs, "operator"))
-                let k1 = get_attr(ch.attrs, "k1")
-                let k2 = get_attr(ch.attrs, "k2")
-                let k3 = get_attr(ch.attrs, "k3")
-                let k4 = get_attr(ch.attrs, "k4")
+                const in2 = get_attr(ch.attrs, "in2")
+                const op = lower(get_attr(ch.attrs, "operator"))
+                const k1 = get_attr(ch.attrs, "k1")
+                const k2 = get_attr(ch.attrs, "k2")
+                const k3 = get_attr(ch.attrs, "k3")
+                const k4 = get_attr(ch.attrs, "k4")
                 spec = spec + "COMP|" + in1 + "|" + in2 + "|" + (if is_empty(op) { "over" } else { op })
                     + "|" + (if is_empty(k1) { "0" } else { k1 })
                     + "|" + (if is_empty(k2) { "0" } else { k2 })
@@ -93,12 +93,12 @@ fn compile_svg_filter_spec(doc: Document, filter_nid: i64) -> string {
                     + "|" + (if is_empty(k4) { "0" } else { k4 })
                     + "|" + res + "\n"
             } else if eq(t, "femerge") {
-                let mut list = ""
-                let mut mc = ch.first_child
+                let list = ""
+                let mc = ch.first_child
                 while mc >= 0 {
-                    let mn = doc.nodes.get(mc)
+                    const mn = doc.nodes.get(mc)
                     if !mn.is_text && eq(lower(mn.tag), "femergenode") {
-                        let mi = get_attr(mn.attrs, "in")
+                        const mi = get_attr(mn.attrs, "in")
                         if !is_empty(list) { list = list + "," }
                         list = list + mi
                     }
@@ -106,23 +106,23 @@ fn compile_svg_filter_spec(doc: Document, filter_nid: i64) -> string {
                 }
                 spec = spec + "MERGE|" + list + "|" + res + "\n"
             } else if eq(t, "feturbulence") {
-                let bf = trim(replace(get_attr(ch.attrs, "basefrequency"), ",", " "))
-                let mut bfs = bf
+                const bf = trim(replace(get_attr(ch.attrs, "basefrequency"), ",", " "))
+                let bfs = bf
                 while contains(bfs, "  ") { bfs = replace(bfs, "  ", " ") }
-                let bfx = if !is_empty(bfs) { split(bfs, " ", 0) } else { "0.02" }
-                let bfy = if split_count(bfs, " ") >= 2 { split(bfs, " ", 1) } else { bfx }
-                let oct = get_attr(ch.attrs, "numoctaves")
-                let sd = get_attr(ch.attrs, "seed")
-                let tp = lower(get_attr(ch.attrs, "type"))
+                const bfx = if !is_empty(bfs) { split(bfs, " ", 0) } else { "0.02" }
+                const bfy = if split_count(bfs, " ") >= 2 { split(bfs, " ", 1) } else { bfx }
+                const oct = get_attr(ch.attrs, "numoctaves")
+                const sd = get_attr(ch.attrs, "seed")
+                const tp = lower(get_attr(ch.attrs, "type"))
                 spec = spec + "TURB|" + bfx + "|" + bfy + "|" + (if is_empty(oct) { "1" } else { oct })
                     + "|" + (if is_empty(sd) { "1" } else { sd })
                     + "|" + (if is_empty(tp) { "turbulence" } else { tp })
                     + "|" + res + "\n"
             } else if eq(t, "fedisplacementmap") {
-                let in2 = get_attr(ch.attrs, "in2")
+                const in2 = get_attr(ch.attrs, "in2")
                 let sc = get_attr(ch.attrs, "scale")
-                let xc = get_attr(ch.attrs, "xchannelselector")
-                let yc = get_attr(ch.attrs, "ychannelselector")
+                const xc = get_attr(ch.attrs, "xchannelselector")
+                const yc = get_attr(ch.attrs, "ychannelselector")
                 spec = spec + "DISP|" + in1 + "|" + in2 + "|" + (if is_empty(sc) { "0" } else { sc })
                     + "|" + (if is_empty(xc) { "R" } else { xc })
                     + "|" + (if is_empty(yc) { "G" } else { yc })
@@ -134,50 +134,50 @@ fn compile_svg_filter_spec(doc: Document, filter_nid: i64) -> string {
     return spec
 }
 
-fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, nid: i64, inh_fill: i64, inh_stroke: i64, inh_sw: f64) {
-    let nd = doc.nodes.get(nid)
-    let st = styles.get(nid)
+function paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, nid: i64, inh_fill: i64, inh_stroke: i64, inh_sw: f64) {
+    const nd = doc.nodes.get(nid)
+    const st = styles.get(nid)
     if nd.is_text || eq(st.display, "none") || eq(nd.tag, "defs") || eq(nd.tag, "filter") { return }
-    let disp_attr = lower(trim(get_attr(nd.attrs, "display")))
+    const disp_attr = lower(trim(get_attr(nd.attrs, "display")))
     if eq(disp_attr, "none") { return }
 
-    let flt_attr = get_attr(nd.attrs, "filter")
-    let flt_id = extract_url_id(flt_attr)
-    let flt_nid = if !is_empty(flt_id) { find_node_by_dom_id(doc, flt_id) } else { -1 }
-    let mut has_svg_flt = false
-    let mut flt_spec = ""
+    const flt_attr = get_attr(nd.attrs, "filter")
+    const flt_id = extract_url_id(flt_attr)
+    const flt_nid = if !is_empty(flt_id) { find_node_by_dom_id(doc, flt_id) } else { -1 }
+    let has_svg_flt = false
+    let flt_spec = ""
     if flt_nid > 0 {
         flt_spec = compile_svg_filter_spec(doc, flt_nid)
         if !is_empty(flt_spec) {
-            let fnd = doc.nodes.get(flt_nid)
-            let fx_a = get_attr(fnd.attrs, "x")
-            let fy_a = get_attr(fnd.attrs, "y")
-            let fw_a = get_attr(fnd.attrs, "width")
-            let fh_a = get_attr(fnd.attrs, "height")
-            let fx = if !is_empty(fx_a) { parse_f64(fx_a) } else { 0.0 }
-            let fy = if !is_empty(fy_a) { parse_f64(fy_a) } else { 0.0 }
-            let fw = if !is_empty(fw_a) { parse_f64(fw_a) } else { to_f64(doc.width) }
-            let fh = if !is_empty(fh_a) { parse_f64(fh_a) } else { to_f64(doc.height) }
+            const fnd = doc.nodes.get(flt_nid)
+            const fx_a = get_attr(fnd.attrs, "x")
+            const fy_a = get_attr(fnd.attrs, "y")
+            const fw_a = get_attr(fnd.attrs, "width")
+            const fh_a = get_attr(fnd.attrs, "height")
+            const fx = if !is_empty(fx_a) { parse_f64(fx_a) } else { 0.0 }
+            const fy = if !is_empty(fy_a) { parse_f64(fy_a) } else { 0.0 }
+            const fw = if !is_empty(fw_a) { parse_f64(fw_a) } else { to_f64(doc.width) }
+            const fh = if !is_empty(fh_a) { parse_f64(fh_a) } else { to_f64(doc.height) }
             push_svg_filter_begin(scene, fx, fy, fw, fh)
             has_svg_flt = true
         }
     }
 
-    let fill_attr = get_attr(nd.attrs, "fill")
-    let stroke_attr = get_attr(nd.attrs, "stroke")
-    let sw_attr = get_attr(nd.attrs, "stroke-width")
-    let op_attr = get_attr(nd.attrs, "opacity")
-    let tf_attr = get_attr(nd.attrs, "transform")
+    const fill_attr = get_attr(nd.attrs, "fill")
+    const stroke_attr = get_attr(nd.attrs, "stroke")
+    const sw_attr = get_attr(nd.attrs, "stroke-width")
+    const op_attr = get_attr(nd.attrs, "opacity")
+    const tf_attr = get_attr(nd.attrs, "transform")
 
     // Skip invisible SVG subtrees cleanly (CR-18)
-    let attr_op = if !is_empty(op_attr) { parse_f64(op_attr) } else { 1.0 }
+    const attr_op = if !is_empty(op_attr) { parse_f64(op_attr) } else { 1.0 }
     if st.opacity * attr_op <= 0.001 || st.visibility_hidden { return }
 
-    let fill = if !is_empty(fill_attr) { svg_color(fill_attr, 0) } else { inh_fill }
-    let stroke = if !is_empty(stroke_attr) { svg_color(stroke_attr, 0) } else { inh_stroke }
-    let sw = if !is_empty(sw_attr) { parse_f64(sw_attr) } else { inh_sw }
+    const fill = if !is_empty(fill_attr) { svg_color(fill_attr, 0) } else { inh_fill }
+    const stroke = if !is_empty(stroke_attr) { svg_color(stroke_attr, 0) } else { inh_stroke }
+    const sw = if !is_empty(sw_attr) { parse_f64(sw_attr) } else { inh_sw }
 
-    let need_save = !is_empty(op_attr) || !is_empty(tf_attr) || st.opacity < 0.999 || st.tx != 0.0 || st.ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0
+    const need_save = !is_empty(op_attr) || !is_empty(tf_attr) || st.opacity < 0.999 || st.tx != 0.0 || st.ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0
     if need_save {
         push_save(scene)
         if !is_empty(op_attr) { push_alpha(scene, parse_f64(op_attr)) }
@@ -186,29 +186,29 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
         if st.rot_rad != 0.0 { push_rotate(scene, st.rot_rad) }
         if st.sx != 1.0 || st.sy != 1.0 { push_scale(scene, st.sx, st.sy) }
         if !is_empty(tf_attr) {
-            let tfl = lower(tf_attr)
-            let tlen = len(tfl)
-            let mut ti: i64 = 0
+            const tfl = lower(tf_attr)
+            const tlen = len(tfl)
+            let ti: i64 = 0
             while ti < tlen {
-                let rest_t = slice(tfl, ti)
-                let lp = find(rest_t, "(")
+                const rest_t = slice(tfl, ti)
+                const lp = find(rest_t, "(")
                 if lp < 0 { break }
-                let rp = find(slice(rest_t, lp + 1), ")")
+                const rp = find(slice(rest_t, lp + 1), ")")
                 if rp < 0 { break }
-                let fname = trim(sub(rest_t, 0, lp))
-                let args = norm_svg_args(sub(rest_t, lp + 1, lp + 1 + rp))
+                const fname = trim(sub(rest_t, 0, lp))
+                const args = norm_svg_args(sub(rest_t, lp + 1, lp + 1 + rp))
                 ti = ti + lp + 1 + rp + 1
-                let ac = split_count(args, " ")
+                const ac = split_count(args, " ")
                 if eq(fname, "translate") && ac >= 1 {
-                    let tx = parse_f64(split(args, " ", 0))
-                    let ty = if ac >= 2 { parse_f64(split(args, " ", 1)) } else { 0.0 }
+                    const tx = parse_f64(split(args, " ", 0))
+                    const ty = if ac >= 2 { parse_f64(split(args, " ", 1)) } else { 0.0 }
                     push_translate(scene, tx, ty)
                 } else if eq(fname, "rotate") && ac >= 1 {
-                    let deg = parse_f64(split(args, " ", 0))
-                    let rad = deg * 3.141592653589793 / 180.0
+                    const deg = parse_f64(split(args, " ", 0))
+                    const rad = deg * 3.141592653589793 / 180.0
                     if ac >= 3 {
-                        let rcx = parse_f64(split(args, " ", 1))
-                        let rcy = parse_f64(split(args, " ", 2))
+                        const rcx = parse_f64(split(args, " ", 1))
+                        const rcy = parse_f64(split(args, " ", 2))
                         push_translate(scene, rcx, rcy)
                         push_rotate(scene, rad)
                         push_translate(scene, 0.0 - rcx, 0.0 - rcy)
@@ -216,8 +216,8 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
                         push_rotate(scene, rad)
                     }
                 } else if eq(fname, "scale") && ac >= 1 {
-                    let sx = parse_f64(split(args, " ", 0))
-                    let sy = if ac >= 2 { parse_f64(split(args, " ", 1)) } else { sx }
+                    const sx = parse_f64(split(args, " ", 0))
+                    const sy = if ac >= 2 { parse_f64(split(args, " ", 1)) } else { sx }
                     push_scale(scene, sx, sy)
                 }
             }
@@ -225,28 +225,28 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
     }
 
     if eq(nd.tag, "rect") {
-        let rx = parse_f64(get_attr(nd.attrs, "x"))
-        let ry = parse_f64(get_attr(nd.attrs, "y"))
-        let rw = parse_f64(get_attr(nd.attrs, "width"))
-        let rh = parse_f64(get_attr(nd.attrs, "height"))
-        let rad = parse_f64(get_attr(nd.attrs, "rx"))
+        const rx = parse_f64(get_attr(nd.attrs, "x"))
+        const ry = parse_f64(get_attr(nd.attrs, "y"))
+        const rw = parse_f64(get_attr(nd.attrs, "width"))
+        const rh = parse_f64(get_attr(nd.attrs, "height"))
+        const rad = parse_f64(get_attr(nd.attrs, "rx"))
         if (fill & 255) > 0 { push_rrect(scene, rx, ry, rw, rh, rad, fill) }
         if (stroke & 255) > 0 && sw > 0.0 { push_border(scene, rx, ry, rw, rh, rad, sw, stroke) }
     } else if eq(nd.tag, "circle") {
-        let cx = parse_f64(get_attr(nd.attrs, "cx"))
-        let cy = parse_f64(get_attr(nd.attrs, "cy"))
-        let cr = parse_f64(get_attr(nd.attrs, "r"))
+        const cx = parse_f64(get_attr(nd.attrs, "cx"))
+        const cy = parse_f64(get_attr(nd.attrs, "cy"))
+        const cr = parse_f64(get_attr(nd.attrs, "r"))
         if (fill & 255) > 0 { push_circle(scene, cx, cy, cr, fill) }
         if (stroke & 255) > 0 && sw > 0.0 { push_stroke_circle(scene, cx, cy, cr, sw, stroke) }
     } else if eq(nd.tag, "ellipse") {
         // CR-17: Exact 4-cubic-Bezier SVG <ellipse> fill & uniform stroke
-        let cx = parse_f64(get_attr(nd.attrs, "cx"))
-        let cy = parse_f64(get_attr(nd.attrs, "cy"))
-        let erx = parse_f64(get_attr(nd.attrs, "rx"))
-        let ery = parse_f64(get_attr(nd.attrs, "ry"))
+        const cx = parse_f64(get_attr(nd.attrs, "cx"))
+        const cy = parse_f64(get_attr(nd.attrs, "cy"))
+        const erx = parse_f64(get_attr(nd.attrs, "rx"))
+        const ery = parse_f64(get_attr(nd.attrs, "ry"))
         if erx > 0.0 && ery > 0.0 {
-            let kx = erx * 0.5522847498
-            let ky = ery * 0.5522847498
+            const kx = erx * 0.5522847498
+            const ky = ery * 0.5522847498
             let d = "M " + f64_to_str(cx + erx) + " " + f64_to_str(cy)
                 + " C " + f64_to_str(cx + erx) + " " + f64_to_str(cy + ky) + " " + f64_to_str(cx + kx) + " " + f64_to_str(cy + ery) + " " + f64_to_str(cx) + " " + f64_to_str(cy + ery)
                 + " C " + f64_to_str(cx - kx) + " " + f64_to_str(cy + ery) + " " + f64_to_str(cx - erx) + " " + f64_to_str(cy + ky) + " " + f64_to_str(cx - erx) + " " + f64_to_str(cy)
@@ -256,28 +256,28 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
             if (stroke & 255) > 0 && sw > 0.0 { push_svg_path_stroke(scene, d, sw, stroke) }
         }
     } else if eq(nd.tag, "line") {
-        let x1 = parse_f64(get_attr(nd.attrs, "x1"))
-        let y1 = parse_f64(get_attr(nd.attrs, "y1"))
-        let x2 = parse_f64(get_attr(nd.attrs, "x2"))
-        let y2 = parse_f64(get_attr(nd.attrs, "y2"))
+        const x1 = parse_f64(get_attr(nd.attrs, "x1"))
+        const y1 = parse_f64(get_attr(nd.attrs, "y1"))
+        const x2 = parse_f64(get_attr(nd.attrs, "x2"))
+        const y2 = parse_f64(get_attr(nd.attrs, "y2"))
         if (stroke & 255) > 0 { push_line(scene, x1, y1, x2, y2, if sw > 0.0 { sw } else { 1.0 }, stroke) }
     } else if eq(nd.tag, "path") {
         let d = get_attr(nd.attrs, "d")
         if !is_empty(d) {
-            let eo = if eq(lower(get_attr(nd.attrs, "fill-rule")), "evenodd") { 1 } else { 0 }
+            const eo = if eq(lower(get_attr(nd.attrs, "fill-rule")), "evenodd") { 1 } else { 0 }
             if (fill & 255) > 0 { push_svg_path_fill(scene, d, fill, eo) }
             if (stroke & 255) > 0 && sw > 0.0 { push_svg_path_stroke(scene, d, sw, stroke) }
         }
     } else if eq(nd.tag, "polygon") || eq(nd.tag, "polyline") {
-        let pts = trim(replace(get_attr(nd.attrs, "points"), ",", " "))
+        const pts = trim(replace(get_attr(nd.attrs, "points"), ",", " "))
         if !is_empty(pts) {
-            let mut s = pts
+            let s = pts
             while contains(s, "  ") { s = replace(s, "  ", " ") }
-            let cnt = split_count(s, " ")
-            let mut d = ""
-            let mut k: i64 = 0
+            const cnt = split_count(s, " ")
+            let d = ""
+            let k: i64 = 0
             while k + 1 < cnt {
-                let cmd = if k == 0 { "M " } else { " L " }
+                const cmd = if k == 0 { "M " } else { " L " }
                 d = d + cmd + split(s, " ", k) + " " + split(s, " ", k + 1)
                 k = k + 2
             }
@@ -286,22 +286,22 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
             if (stroke & 255) > 0 && sw > 0.0 { push_svg_path_stroke(scene, d, sw, stroke) }
         }
     } else if eq(nd.tag, "text") {
-        let tx = parse_f64(get_attr(nd.attrs, "x"))
-        let ty = parse_f64(get_attr(nd.attrs, "y"))
-        let txt = node_direct_text(doc, nid)
-        let fsz_a = get_attr(nd.attrs, "font-size")
-        let fsz = if !is_empty(fsz_a) { parse_f64(fsz_a) } else { st.font_size }
-        let fam_a = get_attr(nd.attrs, "font-family")
-        let fam = if !is_empty(fam_a) { fam_a } else { st.font_family }
-        let fw_a = get_attr(nd.attrs, "font-weight")
-        let fw = if !is_empty(fw_a) { to_i64(parse_f64(fw_a)) } else { st.font_weight }
-        let anc = lower(trim(get_attr(nd.attrs, "text-anchor")))
-        let mut draw_x = tx
+        const tx = parse_f64(get_attr(nd.attrs, "x"))
+        const ty = parse_f64(get_attr(nd.attrs, "y"))
+        const txt = node_direct_text(doc, nid)
+        const fsz_a = get_attr(nd.attrs, "font-size")
+        const fsz = if !is_empty(fsz_a) { parse_f64(fsz_a) } else { st.font_size }
+        const fam_a = get_attr(nd.attrs, "font-family")
+        const fam = if !is_empty(fam_a) { fam_a } else { st.font_family }
+        const fw_a = get_attr(nd.attrs, "font-weight")
+        const fw = if !is_empty(fw_a) { to_i64(parse_f64(fw_a)) } else { st.font_weight }
+        const anc = lower(trim(get_attr(nd.attrs, "text-anchor")))
+        let draw_x = tx
         if eq(anc, "end") {
-            let tw = font_measure(txt, fam, fsz, fw, st.letter_spacing)
+            const tw = font_measure(txt, fam, fsz, fw, st.letter_spacing)
             draw_x = tx - tw
         } else if eq(anc, "middle") {
-            let tw = font_measure(txt, fam, fsz, fw, st.letter_spacing)
+            const tw = font_measure(txt, fam, fsz, fw, st.letter_spacing)
             draw_x = tx - tw * 0.5
         }
         if !is_empty(txt) {
@@ -309,7 +309,7 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
         }
     }
 
-    let mut c = nd.first_child
+    let c = nd.first_child
     while c >= 0 {
         paint_svg_subtree(doc, styles, scene, c, fill, stroke, sw)
         c = doc.nodes.get(c).next_sibling
@@ -319,12 +319,12 @@ fn paint_svg_subtree(doc: Document, styles: List<ComputedStyle>, scene: Scene, n
     if has_svg_flt { push_svg_filter_end(scene, flt_spec) }
 }
 
-fn paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64, st: ComputedStyle) needs { Stdio } {
-    let text = if st.text_transform == 1 { upper(raw_text) }
+function paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64, st: ComputedStyle) needs { Stdio } {
+    const text = if st.text_transform == 1 { upper(raw_text) }
         else if st.text_transform == 2 { lower(raw_text) }
         else { raw_text }
     if is_empty(text) { return }
-    let lh = st.font_size * st.line_height
+    const lh = st.font_size * st.line_height
     // white-space: nowrap -> never wrap to multiple lines
     if eq(st.white_space, "nowrap") {
         push_text(scene, text, x, y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
@@ -332,31 +332,31 @@ fn paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64
     }
     // white-space: pre / pre-wrap / pre-line -> honor explicit '\n' newlines
     if eq(st.white_space, "pre") || eq(st.white_space, "pre-wrap") || eq(st.white_space, "pre-line") {
-        let lcnt = split_count(text, "\n")
-        let mut cur_y = y
-        let mut li: i64 = 0
+        const lcnt = split_count(text, "\n")
+        let cur_y = y
+        let li: i64 = 0
         while li < lcnt {
-            let seg = split(text, "\n", li)
+            const seg = split(text, "\n", li)
             if eq(st.white_space, "pre") || max_w <= 1.0 {
                 if !is_empty(seg) {
                     push_text(scene, seg, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
                 }
                 cur_y = cur_y + lh
             } else {
-                let sw = font_measure(seg, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+                const sw = font_measure(seg, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
                 if sw <= max_w {
                     if !is_empty(seg) {
                         push_text(scene, seg, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
                     }
                     cur_y = cur_y + lh
                 } else {
-                    let words_cnt = split_count(seg, " ")
-                    let mut line = ""
-                    let mut wi: i64 = 0
+                    const words_cnt = split_count(seg, " ")
+                    let line = ""
+                    let wi: i64 = 0
                     while wi < words_cnt {
-                        let w = split(seg, " ", wi)
-                        let cand = if is_empty(line) { w } else { line + " " + w }
-                        let cw = font_measure(cand, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+                        const w = split(seg, " ", wi)
+                        const cand = if is_empty(line) { w } else { line + " " + w }
+                        const cw = font_measure(cand, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
                         if cw > max_w && !is_empty(line) {
                             push_text(scene, line, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
                             cur_y = cur_y + lh
@@ -376,20 +376,20 @@ fn paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64
         }
         return
     }
-    let tw = font_measure(text, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+    const tw = font_measure(text, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
     if max_w <= 1.0 || tw <= max_w {
         push_text(scene, text, x, y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
         return
     }
     // Word wrap
-    let words_cnt = split_count(text, " ")
-    let mut line = ""
-    let mut cur_y = y
-    let mut wi: i64 = 0
+    const words_cnt = split_count(text, " ")
+    let line = ""
+    let cur_y = y
+    let wi: i64 = 0
     while wi < words_cnt {
-        let w = split(text, " ", wi)
-        let cand = if is_empty(line) { w } else { line + " " + w }
-        let cw = font_measure(cand, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+        const w = split(text, " ", wi)
+        const cand = if is_empty(line) { w } else { line + " " + w }
+        const cw = font_measure(cand, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
         if cw > max_w && !is_empty(line) {
             push_text(scene, line, x, cur_y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, max_w, st.text_align)
             cur_y = cur_y + lh
@@ -404,61 +404,61 @@ fn paint_wrapped_text(scene: Scene, raw_text: string, x: f64, y: f64, max_w: f64
     }
 }
 
-fn resolve_bg_image(doc: Document, url: string) -> i64 needs { Fs, Stdio } {
+function resolve_bg_image(doc: Document, url: string): i64 needs { Fs, Stdio } {
     if is_empty(url) || starts_with(url, "http://") || starts_with(url, "https://") || starts_with(url, "data:") { return 0 }
-    let cached = doc.img_cache.get(url)
+    const cached = doc.img_cache.get(url)
     if cached > 0 { return cached }
-    let clean = if starts_with(url, "./") { slice(url, 2) } else { url }
-    let full = if starts_with(clean, "/") || is_empty(doc.base_dir) { clean } else { doc.base_dir + "/" + clean }
-    let ih = load_image(full)
+    const clean = if starts_with(url, "./") { slice(url, 2) } else { url }
+    const full = if starts_with(clean, "/") || is_empty(doc.base_dir) { clean } else { doc.base_dir + "/" + clean }
+    const ih = load_image(full)
     if ih > 0 { doc.img_cache.set(url, ih) }
     return ih
 }
 
-fn ancestor_perspective(doc: Document, styles: List<ComputedStyle>, nid: i64) -> f64 {
-    let mut cur = doc.nodes.get(nid).parent
+function ancestor_perspective(doc: Document, styles: List<ComputedStyle>, nid: i64): f64 {
+    let cur = doc.nodes.get(nid).parent
     while cur > 0 {
-        let pst = styles.get(cur)
+        const pst = styles.get(cur)
         if pst.perspective > 1.0 { return pst.perspective }
         cur = doc.nodes.get(cur).parent
     }
     return 0.0
 }
 
-fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, scene: Scene, nid: i64, time_sec: f64, parent_alpha: f64) needs { Fs, Process, Stdio } {
-    let nd = doc.nodes.get(nid)
-    let st = styles.get(nid)
-    let bx = boxes.get(nid)
-    let eff_alpha = parent_alpha * st.opacity
+function paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, scene: Scene, nid: i64, time_sec: f64, parent_alpha: f64) needs { Fs, Process, Stdio } {
+    const nd = doc.nodes.get(nid)
+    const st = styles.get(nid)
+    const bx = boxes.get(nid)
+    const eff_alpha = parent_alpha * st.opacity
     if nd.is_text || eq(st.display, "none") || eff_alpha <= 0.001 { return }
 
-    let eff_tx = st.tx + bx.w * st.tx_pct
-    let eff_ty = st.ty + bx.h * st.ty_pct
-    let has_3d = (st.rot_x_rad != 0.0 || st.rot_y_rad != 0.0 || st.tz != 0.0) && bx.w > 0.5 && bx.h > 0.5
-    let persp = if st.perspective > 1.0 { st.perspective } else { ancestor_perspective(doc, styles, nid) }
-    let use_3d_layer = has_3d && (st.rot_x_rad != 0.0 || st.rot_y_rad != 0.0 || persp > 1.0) && !st.preserve_3d
+    const eff_tx = st.tx + bx.w * st.tx_pct
+    const eff_ty = st.ty + bx.h * st.ty_pct
+    const has_3d = (st.rot_x_rad != 0.0 || st.rot_y_rad != 0.0 || st.tz != 0.0) && bx.w > 0.5 && bx.h > 0.5
+    const persp = if st.perspective > 1.0 { st.perspective } else { ancestor_perspective(doc, styles, nid) }
+    const use_3d_layer = has_3d && (st.rot_x_rad != 0.0 || st.rot_y_rad != 0.0 || persp > 1.0) && !st.preserve_3d
 
-    let has_xform = !use_3d_layer && (eff_tx != 0.0 || eff_ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0)
-    let need_save = has_xform || st.opacity < 0.999 || st.overflow_hidden || st.has_clip_inset || st.mix_blend != 0
+    const has_xform = !use_3d_layer && (eff_tx != 0.0 || eff_ty != 0.0 || st.rot_rad != 0.0 || st.sx != 1.0 || st.sy != 1.0)
+    const need_save = has_xform || st.opacity < 0.999 || st.overflow_hidden || st.has_clip_inset || st.mix_blend != 0
     if need_save {
         push_save(scene)
         if st.opacity < 0.999 { push_alpha(scene, st.opacity) }
         if st.mix_blend != 0 { push_blend(scene, st.mix_blend) }
         if has_xform {
-            let ox = bx.x + (if st.orig_x_pct { bx.w * st.orig_x } else { st.orig_x })
-            let oy = bx.y + (if st.orig_y_pct { bx.h * st.orig_y } else { st.orig_y })
+            const ox = bx.x + (if st.orig_x_pct { bx.w * st.orig_x } else { st.orig_x })
+            const oy = bx.y + (if st.orig_y_pct { bx.h * st.orig_y } else { st.orig_y })
             push_translate(scene, ox + eff_tx, oy + eff_ty)
             if st.rot_rad != 0.0 { push_rotate(scene, st.rot_rad) }
             if st.sx != 1.0 || st.sy != 1.0 { push_scale(scene, st.sx, st.sy) }
             push_translate(scene, 0.0 - ox, 0.0 - oy)
         }
         if st.has_clip_inset && bx.w > 0.0 && bx.h > 0.0 {
-            let ct = if st.clip_t_pct { bx.h * st.clip_t } else { st.clip_t }
-            let cr = if st.clip_r_pct { bx.w * st.clip_r } else { st.clip_r }
-            let cb = if st.clip_b_pct { bx.h * st.clip_b } else { st.clip_b }
-            let cl = if st.clip_l_pct { bx.w * st.clip_l } else { st.clip_l }
-            let cw = f_max(0.0, bx.w - cl - cr)
-            let ch = f_max(0.0, bx.h - ct - cb)
+            const ct = if st.clip_t_pct { bx.h * st.clip_t } else { st.clip_t }
+            const cr = if st.clip_r_pct { bx.w * st.clip_r } else { st.clip_r }
+            const cb = if st.clip_b_pct { bx.h * st.clip_b } else { st.clip_b }
+            const cl = if st.clip_l_pct { bx.w * st.clip_l } else { st.clip_l }
+            const cw = f_max(0.0, bx.w - cl - cr)
+            const ch = f_max(0.0, bx.h - ct - cb)
             push_clip(scene, bx.x + cl, bx.y + ct, cw, ch)
         }
     }
@@ -467,13 +467,13 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
         push_layer3d_begin(scene, bx.x, bx.y, bx.w, bx.h)
     }
 
-    let has_filter_blur = st.filter_blur >= 0.5 && bx.visible && bx.w > 0.0 && bx.h > 0.0
+    const has_filter_blur = st.filter_blur >= 0.5 && bx.visible && bx.w > 0.0 && bx.h > 0.0
     if has_filter_blur {
         push_blur_begin(scene, bx.x, bx.y, bx.w, bx.h, st.filter_blur)
     }
 
     if bx.visible && bx.w > 0.0 && bx.h > 0.0 {
-        let rad = f_min(st.border_radius, f_min(bx.w, bx.h) * 0.5)
+        const rad = f_min(st.border_radius, f_min(bx.w, bx.h) * 0.5)
 
         // Box shadow
         if (st.shadow_rgba & 255) > 0 {
@@ -500,24 +500,24 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
 
         // Background image (`background-image: url(...)` + `background-size` + `background-position` sprite atlas!)
         if !is_empty(st.bg_img_url) {
-            let bih = resolve_bg_image(doc, st.bg_img_url)
+            const bih = resolve_bg_image(doc, st.bg_img_url)
             if bih > 0 {
-                let iw = to_f64(width(bih))
-                let ih = to_f64(height(bih))
+                const iw = to_f64(width(bih))
+                const ih = to_f64(height(bih))
                 if iw > 0.0 && ih > 0.0 {
                     if eq(st.bg_size_mode, "explicit") && st.bg_size_pct && st.bg_size_x > 0.0 && st.bg_size_y > 0.0 {
                         // Sprite atlas formula (CSS background-size: W% H%; background-position: X% Y%)
-                        let sw = iw * 100.0 / st.bg_size_x
-                        let sh = ih * 100.0 / st.bg_size_y
-                        let sx = if st.bg_pos_pct { (iw - sw) * (st.bg_pos_x / 100.0) } else { 0.0 - st.bg_pos_x }
-                        let sy = if st.bg_pos_pct { (ih - sh) * (st.bg_pos_y / 100.0) } else { 0.0 - st.bg_pos_y }
+                        const sw = iw * 100.0 / st.bg_size_x
+                        const sh = ih * 100.0 / st.bg_size_y
+                        const sx = if st.bg_pos_pct { (iw - sw) * (st.bg_pos_x / 100.0) } else { 0.0 - st.bg_pos_x }
+                        const sy = if st.bg_pos_pct { (ih - sh) * (st.bg_pos_y / 100.0) } else { 0.0 - st.bg_pos_y }
                         push_image_subrect(scene, bih, f_max(0.0, sx), f_max(0.0, sy), f_min(iw, sw), f_min(ih, sh), bx.x, bx.y, bx.w, bx.h, st.mix_blend)
                     } else if eq(st.bg_size_mode, "cover") {
-                        let scale_f = f_max(bx.w / iw, bx.h / ih)
-                        let sw = bx.w / scale_f
-                        let sh = bx.h / scale_f
-                        let sx = (iw - sw) * (st.bg_pos_x / 100.0)
-                        let sy = (ih - sh) * (st.bg_pos_y / 100.0)
+                        const scale_f = f_max(bx.w / iw, bx.h / ih)
+                        const sw = bx.w / scale_f
+                        const sh = bx.h / scale_f
+                        const sx = (iw - sw) * (st.bg_pos_x / 100.0)
+                        const sy = (ih - sh) * (st.bg_pos_y / 100.0)
                         push_image_subrect(scene, bih, f_max(0.0, sx), f_max(0.0, sy), f_min(iw, sw), f_min(ih, sh), bx.x, bx.y, bx.w, bx.h, st.mix_blend)
                     } else {
                         push_image(scene, bih, bx.x, bx.y, bx.w, bx.h, 1.0, st.mix_blend)
@@ -542,16 +542,16 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
         // <img> element (with `object-fit: cover | contain | fill`)
         if eq(nd.tag, "img") && nd.img_handle > 0 {
             if eq(st.object_fit, "cover") || eq(st.object_fit, "contain") {
-                let iw = to_f64(width(nd.img_handle))
-                let ih = to_f64(height(nd.img_handle))
+                const iw = to_f64(width(nd.img_handle))
+                const ih = to_f64(height(nd.img_handle))
                 if iw > 0.0 && ih > 0.0 {
                     if eq(st.object_fit, "cover") {
                         let sc = f_max(bx.w / iw, bx.h / ih)
-                        let sw = bx.w / sc; let sh = bx.h / sc
+                        const sw = bx.w / sc; const sh = bx.h / sc
                         push_image_subrect(scene, nd.img_handle, (iw - sw) * 0.5, (ih - sh) * 0.5, sw, sh, bx.x, bx.y, bx.w, bx.h, st.mix_blend)
                     } else {
                         let sc = f_min(bx.w / iw, bx.h / ih)
-                        let dw = iw * sc; let dh = ih * sc
+                        const dw = iw * sc; const dh = ih * sc
                         push_image(scene, nd.img_handle, bx.x + (bx.w - dw) * 0.5, bx.y + (bx.h - dh) * 0.5, dw, dh, 1.0, st.mix_blend)
                     }
                 }
@@ -562,16 +562,16 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
 
         // <video> element (frame-accurate FFmpeg RGBA stream)
         if eq(nd.tag, "video") && !is_empty(nd.src) && !starts_with(nd.src, "http://") && !starts_with(nd.src, "https://") {
-            let vclean = if starts_with(nd.src, "./") { slice(nd.src, 2) } else { nd.src }
-            let vfull = if starts_with(vclean, "/") || is_empty(doc.base_dir) { vclean } else { doc.base_dir + "/" + vclean }
-            let trim_a = get_attr(nd.attrs, "data-trim-start")
-            let rate_a = get_attr(nd.attrs, "data-playback-rate")
-            let trim_s = if !is_empty(trim_a) { parse_f64(trim_a) } else { 0.0 }
-            let rate = if !is_empty(rate_a) { parse_f64(rate_a) } else { 1.0 }
-            let local_t = trim_s + f_max(0.0, time_sec - nd.data_start) * (if rate > 0.0 { rate } else { 1.0 })
-            let vw_i = to_i64(f_max(2.0, f_round(bx.w)))
-            let vh_i = to_i64(f_max(2.0, f_round(bx.h)))
-            let vbh = video_frame(vfull, local_t, vw_i, vh_i, to_f64(doc.fps))
+            const vclean = if starts_with(nd.src, "./") { slice(nd.src, 2) } else { nd.src }
+            const vfull = if starts_with(vclean, "/") || is_empty(doc.base_dir) { vclean } else { doc.base_dir + "/" + vclean }
+            const trim_a = get_attr(nd.attrs, "data-trim-start")
+            const rate_a = get_attr(nd.attrs, "data-playback-rate")
+            const trim_s = if !is_empty(trim_a) { parse_f64(trim_a) } else { 0.0 }
+            const rate = if !is_empty(rate_a) { parse_f64(rate_a) } else { 1.0 }
+            const local_t = trim_s + f_max(0.0, time_sec - nd.data_start) * (if rate > 0.0 { rate } else { 1.0 })
+            const vw_i = to_i64(f_max(2.0, f_round(bx.w)))
+            const vh_i = to_i64(f_max(2.0, f_round(bx.h)))
+            const vbh = video_frame(vfull, local_t, vw_i, vh_i, to_f64(doc.fps))
             if vbh > 0 {
                 push_image(scene, vbh, bx.x, bx.y, bx.w, bx.h, 1.0, st.mix_blend)
             }
@@ -582,12 +582,12 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             if nd.img_handle > 0 {
                 push_image(scene, nd.img_handle, bx.x, bx.y, bx.w, bx.h, 1.0, st.mix_blend)
             } else if !is_empty(nd.canvas_cmds) {
-                let cw_a = get_attr(nd.attrs, "width")
-                let ch_a = get_attr(nd.attrs, "height")
-                let cw = if !is_empty(cw_a) { parse_f64(cw_a) } else { bx.w }
-                let ch = if !is_empty(ch_a) { parse_f64(ch_a) } else { bx.h }
-                let sx = if cw > 0.0 { bx.w / cw } else { 1.0 }
-                let sy = if ch > 0.0 { bx.h / ch } else { 1.0 }
+                const cw_a = get_attr(nd.attrs, "width")
+                const ch_a = get_attr(nd.attrs, "height")
+                const cw = if !is_empty(cw_a) { parse_f64(cw_a) } else { bx.w }
+                const ch = if !is_empty(ch_a) { parse_f64(ch_a) } else { bx.h }
+                const sx = if cw > 0.0 { bx.w / cw } else { 1.0 }
+                const sy = if ch > 0.0 { bx.h / ch } else { 1.0 }
                 push_canvas(scene, nd.canvas_cmds, bx.x, bx.y, sx, sy)
             }
         }
@@ -596,22 +596,22 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
         if eq(nd.tag, "svg") {
             push_save(scene)
             push_translate(scene, bx.x, bx.y)
-            let vb = trim(replace(get_attr(nd.attrs, "viewbox"), ",", " "))
+            const vb = trim(replace(get_attr(nd.attrs, "viewbox"), ",", " "))
             if !is_empty(vb) {
-                let mut vs = vb
+                let vs = vb
                 while contains(vs, "  ") { vs = replace(vs, "  ", " ") }
                 if split_count(vs, " ") >= 4 {
-                    let vx = parse_f64(split(vs, " ", 0))
-                    let vy = parse_f64(split(vs, " ", 1))
-                    let vw = parse_f64(split(vs, " ", 2))
-                    let vh = parse_f64(split(vs, " ", 3))
+                    const vx = parse_f64(split(vs, " ", 0))
+                    const vy = parse_f64(split(vs, " ", 1))
+                    const vw = parse_f64(split(vs, " ", 2))
+                    const vh = parse_f64(split(vs, " ", 3))
                     if vw > 0.0 && vh > 0.0 {
                         push_scale(scene, bx.w / vw, bx.h / vh)
                         push_translate(scene, 0.0 - vx, 0.0 - vy)
                     }
                 }
             }
-            let mut sc = nd.first_child
+            let sc = nd.first_child
             while sc >= 0 {
                 paint_svg_subtree(doc, styles, scene, sc, st.color_rgba, 0, 1.0)
                 sc = doc.nodes.get(sc).next_sibling
@@ -619,9 +619,9 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             push_restore(scene)
             if has_filter_blur { push_blur_end(scene) }
             if use_3d_layer {
-                let ox = bx.x + (if st.orig_x_pct { bx.w * st.orig_x } else { st.orig_x })
-                let oy = bx.y + (if st.orig_y_pct { bx.h * st.orig_y } else { st.orig_y })
-                let eff_p = if persp > 1.0 { persp } else { 1500.0 }
+                const ox = bx.x + (if st.orig_x_pct { bx.w * st.orig_x } else { st.orig_x })
+                const oy = bx.y + (if st.orig_y_pct { bx.h * st.orig_y } else { st.orig_y })
+                const eff_p = if persp > 1.0 { persp } else { 1500.0 }
                 push_layer3d_end(scene, eff_p, to_f64(doc.width) * 0.5, to_f64(doc.height) * 0.5, ox, oy, eff_tx, eff_ty, st.tz, st.rot_x_rad, st.rot_y_rad, st.rot_rad, st.sx, st.sy, if st.backface_hidden { 1 } else { 0 })
             }
             if need_save { push_restore(scene) }
@@ -629,12 +629,12 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
         }
 
         // Direct text (or per-child positioned `#text` nodes when mixed with inline element children)
-        let mut has_el_flow = false
-        let mut fc = nd.first_child
+        let has_el_flow = false
+        let fc = nd.first_child
         while fc >= 0 {
-            let fcn = doc.nodes.get(fc)
+            const fcn = doc.nodes.get(fc)
             if !fcn.is_text {
-                let fcst = styles.get(fc)
+                const fcst = styles.get(fc)
                 if !eq(fcst.display, "none") && !eq(fcst.position, "absolute") && !eq(fcst.position, "fixed") {
                     has_el_flow = true
                     break
@@ -643,19 +643,19 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
             fc = fcn.next_sibling
         }
         if nd.has_text_js || !has_el_flow {
-            let txt = node_direct_text(doc, nid)
+            const txt = node_direct_text(doc, nid)
             if !is_empty(txt) {
-                let inner_w = f_max(1.0, bx.w - st.pad_l - st.pad_r)
+                const inner_w = f_max(1.0, bx.w - st.pad_l - st.pad_r)
                 paint_wrapped_text(scene, txt, bx.x + st.pad_l, bx.y + st.pad_t, inner_w, st)
             }
         } else {
-            let mut tc = nd.first_child
+            let tc = nd.first_child
             while tc >= 0 {
-                let tcn = doc.nodes.get(tc)
+                const tcn = doc.nodes.get(tc)
                 if tcn.is_text && !is_empty(tcn.text) {
-                    let tbx = boxes.get(tc)
+                    const tbx = boxes.get(tc)
                     if tbx.visible && tbx.w > 0.0 {
-                        let tstr = if st.text_transform == 1 { upper(tcn.text) }
+                        const tstr = if st.text_transform == 1 { upper(tcn.text) }
                             else if st.text_transform == 2 { lower(tcn.text) }
                             else { tcn.text }
                         push_text(scene, tstr, tbx.x, tbx.y, st.font_family, st.font_size, st.font_weight, st.color_rgba, st.letter_spacing, tbx.w, 0)
@@ -667,23 +667,23 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
     }
 
     // Collect children and paint in z-index order (negative -> 0 -> positive)
-    let kids = List<i64>.new()
-    let mut c = nd.first_child
+    const kids = List<i64>.new()
+    let c = nd.first_child
     while c >= 0 {
         if !doc.nodes.get(c).is_text { kids.push(c) }
         c = doc.nodes.get(c).next_sibling
     }
-    let nk = kids.len()
+    const nk = kids.len()
     // If this container has `transform-style: preserve-3d`, depth-sort children by `tz` (back-to-front)
     if st.preserve_3d && nk > 1 {
-        let mut a: i64 = 0
+        let a: i64 = 0
         while a < nk {
-            let mut b = a + 1
+            let b = a + 1
             while b < nk {
-                let za = styles.get(kids.get(a)).tz
-                let zb = styles.get(kids.get(b)).tz
+                const za = styles.get(kids.get(a)).tz
+                const zb = styles.get(kids.get(b)).tz
                 if zb < za {
-                    let tmp = kids.get(a)
+                    const tmp = kids.get(a)
                     kids.set(a, kids.get(b))
                     kids.set(b, tmp)
                 }
@@ -693,13 +693,13 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
         }
     }
     // 3-pass stacking order: z < 0, z == 0, z > 0
-    let mut pass: i64 = 0
+    let pass: i64 = 0
     while pass < 3 {
-        let mut ki: i64 = 0
+        let ki: i64 = 0
         while ki < nk {
-            let cid = kids.get(ki)
-            let cz = styles.get(cid).z_index
-            let match_p = (pass == 0 && cz < 0) || (pass == 1 && cz == 0) || (pass == 2 && cz > 0)
+            const cid = kids.get(ki)
+            const cz = styles.get(cid).z_index
+            const match_p = (pass == 0 && cz < 0) || (pass == 1 && cz == 0) || (pass == 2 && cz > 0)
             if match_p {
                 paint_node(doc, styles, boxes, scene, cid, time_sec, eff_alpha)
             }
@@ -710,29 +710,29 @@ fn paint_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>
 
     if has_filter_blur { push_blur_end(scene) }
     if use_3d_layer {
-        let ox = bx.x + (if st.orig_x_pct { bx.w * st.orig_x } else { st.orig_x })
-        let oy = bx.y + (if st.orig_y_pct { bx.h * st.orig_y } else { st.orig_y })
-        let eff_p = if persp > 1.0 { persp } else { 1500.0 }
+        const ox = bx.x + (if st.orig_x_pct { bx.w * st.orig_x } else { st.orig_x })
+        const oy = bx.y + (if st.orig_y_pct { bx.h * st.orig_y } else { st.orig_y })
+        const eff_p = if persp > 1.0 { persp } else { 1500.0 }
         push_layer3d_end(scene, eff_p, to_f64(doc.width) * 0.5, to_f64(doc.height) * 0.5, ox, oy, eff_tx, eff_ty, st.tz, st.rot_x_rad, st.rot_y_rad, st.rot_rad, st.sx, st.sy, if st.backface_hidden { 1 } else { 0 })
     }
     if need_save { push_restore(scene) }
 }
 
 /// Build a full `Scene` display list from a laid-out DOM document.
-export fn paint_document(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, w: i64, h: i64, time_sec: f64) -> Scene needs { Fs, Process, Stdio } {
-    let body_id = find_tag(doc, "body")
-    let bg = if body_id > 0 && (styles.get(body_id).bg_rgba & 255) > 0 {
+export function paint_document(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, w: i64, h: i64, time_sec: f64): Scene needs { Fs, Process, Stdio } {
+    const body_id = find_tag(doc, "body")
+    const bg = if body_id > 0 && (styles.get(body_id).bg_rgba & 255) > 0 {
         styles.get(body_id).bg_rgba
     } else {
         rgba_pack(10, 12, 18, 255)
     }
-    let scene = scene_new(w, h, bg)
+    const scene = scene_new(w, h, bg)
     if doc.nodes.len() > 0 {
         paint_node(doc, styles, boxes, scene, 0, time_sec, 1.0)
     }
     // Apply root/body CSS filter if set
     if body_id > 0 {
-        let bst = styles.get(body_id)
+        const bst = styles.get(body_id)
         if bst.filter_blur > 0.5 { push_blur(scene, bst.filter_blur) }
         if bst.filter_brightness != 1.0 || bst.filter_contrast != 1.0 || bst.filter_saturate != 1.0 || bst.filter_grayscale > 0.0 || bst.filter_invert > 0.0 {
             push_color_filter(scene, bst.filter_brightness, bst.filter_contrast, bst.filter_saturate, bst.filter_grayscale, bst.filter_invert)

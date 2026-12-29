@@ -22,16 +22,16 @@ import {
     OP_SVG_FILTER_BEGIN, OP_SVG_FILTER_END, OP_LAYER3D_BEGIN, OP_LAYER3D_END
 } from "@/gfx/scene"
 
-export fn execute_scene(root_buf: i64, scene: Scene) needs { Stdio } {
+export function execute_scene(root_buf: i64, scene: Scene) needs { Stdio } {
     reset_state(root_buf)
     clear(root_buf, scene.bg_rgba)
-    let mut buf = root_buf
-    let buf_stack = List<i64>.new()
-    let n = scene.ops.len()
-    let mut i: i64 = 0
+    let buf = root_buf
+    const buf_stack = List<i64>.new()
+    const n = scene.ops.len()
+    let i: i64 = 0
     while i < n {
-        let op = scene.ops.get(i)
-        let k = op.kind
+        const op = scene.ops.get(i)
+        const k = op.kind
         if k == OP_RECT() {
             fill_rect(buf, op.x, op.y, op.w, op.h, op.rgba)
         } else if k == OP_RRECT() {
@@ -89,7 +89,7 @@ export fn execute_scene(root_buf: i64, scene: Scene) needs { Stdio } {
         } else if k == OP_BACKDROP_BLUR() {
             backdrop_blur_rrect(buf, op.x, op.y, op.w, op.h, op.p0, op.p1)
         } else if k == OP_BLUR_BEGIN() {
-            let lh = blur_layer_begin(buf, op.x, op.y, op.w, op.h, op.p0)
+            const lh = blur_layer_begin(buf, op.x, op.y, op.w, op.h, op.p0)
             if lh > 0 {
                 buf_stack.push(buf)
                 buf = lh
@@ -98,41 +98,41 @@ export fn execute_scene(root_buf: i64, scene: Scene) needs { Stdio } {
             }
         } else if k == OP_BLUR_END() {
             if buf_stack.len() > 0 {
-                let prev = buf_stack.pop()
+                const prev = buf_stack.pop()
                 if prev > 0 {
-                    let _dst = blur_layer_end(buf)
+                    const _dst = blur_layer_end(buf)
                     buf = prev
                 }
             }
         } else if k == OP_IMAGE_SUBRECT() {
             blit_subrect(buf, op.i0, op.p0, op.p1, op.p2, op.p3, op.x, op.y, op.w, op.h, 1.0, op.i1)
         } else if k == OP_BORDER_SIDES() {
-            let cl = to_i64(parse_f64(op.s0))
+            const cl = to_i64(parse_f64(op.s0))
             fill_border_sides(buf, op.x, op.y, op.w, op.h, op.p0, op.p1, op.p2, op.p3, op.rgba, op.i0, op.i1, cl)
         } else if k == OP_SVG_FILTER_BEGIN() {
-            let lh = svg_filter_begin(buf, op.x, op.y, op.w, op.h)
+            const lh = svg_filter_begin(buf, op.x, op.y, op.w, op.h)
             if lh > 0 { buf_stack.push(buf); buf = lh } else { buf_stack.push(0) }
         } else if k == OP_SVG_FILTER_END() {
             if buf_stack.len() > 0 {
-                let prev = buf_stack.pop()
+                const prev = buf_stack.pop()
                 if prev > 0 {
-                    let _dst = svg_filter_end(buf, op.s0)
+                    const _dst = svg_filter_end(buf, op.s0)
                     buf = prev
                 }
             }
         } else if k == OP_LAYER3D_BEGIN() {
-            let lh = layer3d_begin(buf, op.x, op.y, op.w, op.h)
+            const lh = layer3d_begin(buf, op.x, op.y, op.w, op.h)
             if lh > 0 { buf_stack.push(buf); buf = lh } else { buf_stack.push(0) }
         } else if k == OP_LAYER3D_END() {
             if buf_stack.len() > 0 {
-                let prev = buf_stack.pop()
+                const prev = buf_stack.pop()
                 if prev > 0 {
-                    let ox = parse_f64(split(op.s0, ",", 0))
-                    let oy = parse_f64(split(op.s0, ",", 1))
-                    let tx = parse_f64(split(op.s0, ",", 2))
-                    let ty = parse_f64(split(op.s0, ",", 3))
-                    let sy = parse_f64(split(op.s0, ",", 4))
-                    let _dst = layer3d_end(buf, op.x, op.y, op.w, ox, oy, tx, ty, op.h, op.p0, op.p1, op.p2, op.p3, sy, op.i0)
+                    const ox = parse_f64(split(op.s0, ",", 0))
+                    const oy = parse_f64(split(op.s0, ",", 1))
+                    const tx = parse_f64(split(op.s0, ",", 2))
+                    const ty = parse_f64(split(op.s0, ",", 3))
+                    const sy = parse_f64(split(op.s0, ",", 4))
+                    const _dst = layer3d_end(buf, op.x, op.y, op.w, ox, oy, tx, ty, op.h, op.p0, op.p1, op.p2, op.p3, sy, op.i0)
                     buf = prev
                 }
             }

@@ -1,7 +1,7 @@
 /// Embedded JS DOM + SVG + Canvas 2D + GSAP + HyperFrames deterministic seek(t) prelude.
 /// Compatible with both macOS JavaScriptCore and Linux QuickJS-NG.
 
-export fn prelude_js_source() -> string {
+export function prelude_js_source(): string {
     return "(function(g){\n"
     + "var __nowMs = 0;\n"
     + "var __vw = 1920, __vh = 1080;\n"

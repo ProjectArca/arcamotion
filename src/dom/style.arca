@@ -91,16 +91,16 @@ export struct ComputedStyle {
     anim_iter: f64
 }
 
-export fn default_style(tag: string) -> ComputedStyle {
-    let disp = if eq(tag, "head") || eq(tag, "title") || eq(tag, "meta") || eq(tag, "style") || eq(tag, "script") || eq(tag, "defs") || eq(tag, "audio") || eq(tag, "template") || eq(tag, "track") {
+export function default_style(tag: string): ComputedStyle {
+    const disp = if eq(tag, "head") || eq(tag, "title") || eq(tag, "meta") || eq(tag, "style") || eq(tag, "script") || eq(tag, "defs") || eq(tag, "audio") || eq(tag, "template") || eq(tag, "track") {
         "none"
     } else if eq(tag, "span") || eq(tag, "a") || eq(tag, "strong") || eq(tag, "em") || eq(tag, "b") || eq(tag, "i") || eq(tag, "code") {
         "inline"
     } else {
         "block"
     }
-    let fsz = if eq(tag, "h1") { 48.0 } else if eq(tag, "h2") { 36.0 } else if eq(tag, "h3") { 28.0 } else { 16.0 }
-    let fw: i64 = if eq(tag, "h1") || eq(tag, "h2") || eq(tag, "h3") || eq(tag, "strong") || eq(tag, "b") { 700 } else { 400 }
+    const fsz = if eq(tag, "h1") { 48.0 } else if eq(tag, "h2") { 36.0 } else if eq(tag, "h3") { 28.0 } else { 16.0 }
+    const fw: i64 = if eq(tag, "h1") || eq(tag, "h2") || eq(tag, "h3") || eq(tag, "strong") || eq(tag, "b") { 700 } else { 400 }
     return ComputedStyle {
         display: disp,
         position: "static",
@@ -178,48 +178,48 @@ export fn default_style(tag: string) -> ComputedStyle {
     }
 }
 
-fn has_class(classes: string, target: string) -> bool {
+function has_class(classes: string, target: string): bool {
     if is_empty(classes) || is_empty(target) { return false }
-    let padded = " " + classes + " "
+    const padded = " " + classes + " "
     return contains(padded, " " + target + " ")
 }
 
 /// Match a simple compound selector like `div`, `.card`, `#hero`, `div.card.active`, `*`.
-fn match_simple(node: DomNode, raw_sel: string) -> bool {
-    let mut sel = trim(raw_sel)
+function match_simple(node: DomNode, raw_sel: string): bool {
+    let sel = trim(raw_sel)
     if is_empty(sel) || eq(sel, "*") || eq(sel, ":root") { return true }
     // Strip pseudo-classes like :first-child for basic matching
-    let col = find(sel, ":")
+    const col = find(sel, ":")
     if col >= 0 { sel = sub(sel, 0, col) }
     if is_empty(sel) { return true }
 
     // Check attribute selector [data-...]
-    let br = find(sel, "[")
+    const br = find(sel, "[")
     if br >= 0 {
         sel = sub(sel, 0, br)
         if is_empty(sel) { return true }
     }
 
-    let n = len(sel)
-    let mut i: i64 = 0
+    const n = len(sel)
+    let i: i64 = 0
     while i < n {
-        let ch = sub(sel, i, i + 1)
+        const ch = sub(sel, i, i + 1)
         if eq(ch, "#") {
-            let mut j = i + 1
+            let j = i + 1
             while j < n && !eq(sub(sel, j, j + 1), ".") && !eq(sub(sel, j, j + 1), "#") { j = j + 1 }
-            let want_id = sub(sel, i + 1, j)
+            const want_id = sub(sel, i + 1, j)
             if !eq(node.dom_id, want_id) { return false }
             i = j
         } else if eq(ch, ".") {
-            let mut j = i + 1
+            let j = i + 1
             while j < n && !eq(sub(sel, j, j + 1), ".") && !eq(sub(sel, j, j + 1), "#") { j = j + 1 }
-            let want_cls = sub(sel, i + 1, j)
+            const want_cls = sub(sel, i + 1, j)
             if !has_class(node.classes, want_cls) { return false }
             i = j
         } else {
-            let mut j = i
+            let j = i
             while j < n && !eq(sub(sel, j, j + 1), ".") && !eq(sub(sel, j, j + 1), "#") { j = j + 1 }
-            let want_tag = lower(sub(sel, i, j))
+            const want_tag = lower(sub(sel, i, j))
             if !eq(want_tag, "*") && !eq(node.tag, want_tag) { return false }
             i = j
         }
@@ -228,31 +228,31 @@ fn match_simple(node: DomNode, raw_sel: string) -> bool {
 }
 
 /// Match full CSS selector supporting descendant (`A B`) and direct child (`A > B`) combinators.
-fn match_selector(doc: Document, nid: i64, selector: string) -> bool {
-    let mut s = trim(replace(selector, ">", " > "))
+function match_selector(doc: Document, nid: i64, selector: string): bool {
+    let s = trim(replace(selector, ">", " > "))
     while contains(s, "  ") { s = replace(s, "  ", " ") }
-    let cnt = split_count(s, " ")
-    let last_part = split(s, " ", cnt - 1)
-    let nd = doc.nodes.get(nid)
+    const cnt = split_count(s, " ")
+    const last_part = split(s, " ", cnt - 1)
+    const nd = doc.nodes.get(nid)
     if !match_simple(nd, last_part) { return false }
     if cnt == 1 { return true }
 
-    let mut cur_nid = nd.parent
-    let mut idx = cnt - 2
+    let cur_nid = nd.parent
+    let idx = cnt - 2
     while idx >= 0 {
-        let tok = split(s, " ", idx)
+        const tok = split(s, " ", idx)
         if eq(tok, ">") {
             idx = idx - 1
             if idx < 0 || cur_nid <= 0 { return false }
-            let ptok = split(s, " ", idx)
-            let pnd = doc.nodes.get(cur_nid)
+            const ptok = split(s, " ", idx)
+            const pnd = doc.nodes.get(cur_nid)
             if !match_simple(pnd, ptok) { return false }
             cur_nid = pnd.parent
             idx = idx - 1
         } else {
-            let mut found = false
+            let found = false
             while cur_nid > 0 {
-                let pnd = doc.nodes.get(cur_nid)
+                const pnd = doc.nodes.get(cur_nid)
                 cur_nid = pnd.parent
                 if match_simple(pnd, tok) {
                     found = true
@@ -266,7 +266,7 @@ fn match_selector(doc: Document, nid: i64, selector: string) -> bool {
     return true
 }
 
-fn parse_angle_rad(fargs: string) -> f64 {
+function parse_angle_rad(fargs: string): f64 {
     let s = lower(trim(fargs))
     if ends_with(s, "deg") {
         return parse_f64(sub(s, 0, len(s) - 3)) * 3.141592653589793 / 180.0
@@ -277,23 +277,23 @@ fn parse_angle_rad(fargs: string) -> f64 {
     return parse_f64(s)
 }
 
-fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> ComputedStyle {
-    let mut out = st
+function parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64): ComputedStyle {
+    let out = st
     out.tx = 0.0; out.ty = 0.0; out.tz = 0.0; out.tx_pct = 0.0; out.ty_pct = 0.0
     out.sx = 1.0; out.sy = 1.0; out.rot_rad = 0.0; out.rot_x_rad = 0.0; out.rot_y_rad = 0.0
     let s = lower(trim(raw))
     if is_empty(s) || eq(s, "none") {
         return out
     }
-    let n = len(s)
-    let mut i: i64 = 0
+    const n = len(s)
+    let i: i64 = 0
     while i < n {
-        let lp = find_from(s, "(", i)
+        const lp = find_from(s, "(", i)
         if lp < 0 { break }
-        let rp = find_from(s, ")", lp + 1)
+        const rp = find_from(s, ")", lp + 1)
         if rp < 0 { break }
-        let fname = trim(sub(s, i, lp))
-        let fargs = trim(sub(s, lp + 1, rp))
+        const fname = trim(sub(s, i, lp))
+        const fargs = trim(sub(s, lp + 1, rp))
         i = rp + 1
         if eq(fname, "perspective") {
             out.perspective = parse_length(fargs, vw, vw, vh, out.font_size)
@@ -312,14 +312,14 @@ fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> Com
         } else if eq(fname, "translatez") {
             out.tz = out.tz + parse_length(fargs, vw, vw, vh, out.font_size)
         } else if eq(fname, "translate") || eq(fname, "translate3d") {
-            let ax = trim(split(fargs, ",", 0))
+            const ax = trim(split(fargs, ",", 0))
             if ends_with(ax, "%") {
                 out.tx_pct = out.tx_pct + parse_f64(sub(ax, 0, len(ax) - 1)) / 100.0
             } else {
                 out.tx = out.tx + parse_length(ax, vw, vw, vh, out.font_size)
             }
             if split_count(fargs, ",") >= 2 {
-                let ay = trim(split(fargs, ",", 1))
+                const ay = trim(split(fargs, ",", 1))
                 if ends_with(ay, "%") {
                     out.ty_pct = out.ty_pct + parse_f64(sub(ay, 0, len(ay) - 1)) / 100.0
                 } else {
@@ -330,8 +330,8 @@ fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> Com
                 out.tz = out.tz + parse_length(trim(split(fargs, ",", 2)), vw, vw, vh, out.font_size)
             }
         } else if eq(fname, "scale") || eq(fname, "scale3d") {
-            let sx = parse_f64(trim(split(fargs, ",", 0)))
-            let sy = if split_count(fargs, ",") >= 2 { parse_f64(trim(split(fargs, ",", 1))) } else { sx }
+            const sx = parse_f64(trim(split(fargs, ",", 0)))
+            const sy = if split_count(fargs, ",") >= 2 { parse_f64(trim(split(fargs, ",", 1))) } else { sx }
             out.sx = out.sx * sx
             out.sy = out.sy * sy
         } else if eq(fname, "scalex") {
@@ -349,36 +349,36 @@ fn parse_transform_into(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> Com
     return out
 }
 
-fn parse_box_shadow_into(st: ComputedStyle, raw: string) -> ComputedStyle {
-    let mut out = st
+function parse_box_shadow_into(st: ComputedStyle, raw: string): ComputedStyle {
+    let out = st
     let s = trim(raw)
     if is_empty(s) || eq(lower(s), "none") {
         out.shadow_rgba = 0
         return out
     }
     // Find color part (rgba(...) or #hex)
-    let mut col_str = ""
-    let mut nums_str = s
-    let rp_idx = find(lower(s), "rgba(")
+    let col_str = ""
+    let nums_str = s
+    const rp_idx = find(lower(s), "rgba(")
     if rp_idx >= 0 {
-        let ep = find_from(s, ")", rp_idx)
+        const ep = find_from(s, ")", rp_idx)
         if ep > rp_idx {
             col_str = sub(s, rp_idx, ep + 1)
             nums_str = trim(sub(s, 0, rp_idx) + " " + slice(s, ep + 1))
         }
     } else {
-        let hp = find(s, "#")
+        const hp = find(s, "#")
         if hp >= 0 {
-            let mut he = hp + 1
+            let he = hp + 1
             while he < len(s) && !eq(sub(s, he, he + 1), " ") && !eq(sub(s, he, he + 1), ",") { he = he + 1 }
             col_str = sub(s, hp, he)
             nums_str = trim(sub(s, 0, hp) + " " + slice(s, he))
         }
     }
-    let col = parse_color(col_str)
+    const col = parse_color(col_str)
     out.shadow_rgba = if col >= 0 { col } else { rgba_pack(0, 0, 0, 128) }
     while contains(nums_str, "  ") { nums_str = replace(nums_str, "  ", " ") }
-    let nc = split_count(nums_str, " ")
+    const nc = split_count(nums_str, " ")
     if nc >= 2 {
         out.shadow_ox = parse_f64(split(nums_str, " ", 0))
         out.shadow_oy = parse_f64(split(nums_str, " ", 1))
@@ -388,19 +388,19 @@ fn parse_box_shadow_into(st: ComputedStyle, raw: string) -> ComputedStyle {
     return out
 }
 
-fn parse_filter_into(st: ComputedStyle, raw: string) -> ComputedStyle {
-    let mut out = st
+function parse_filter_into(st: ComputedStyle, raw: string): ComputedStyle {
+    let out = st
     let s = lower(trim(raw))
     if is_empty(s) || eq(s, "none") { return out }
-    let n = len(s)
-    let mut i: i64 = 0
+    const n = len(s)
+    let i: i64 = 0
     while i < n {
-        let lp = find_from(s, "(", i)
+        const lp = find_from(s, "(", i)
         if lp < 0 { break }
-        let rp = find_from(s, ")", lp + 1)
+        const rp = find_from(s, ")", lp + 1)
         if rp < 0 { break }
-        let fn_name = trim(sub(s, i, lp))
-        let arg = trim(sub(s, lp + 1, rp))
+        const fn_name = trim(sub(s, i, lp))
+        const arg = trim(sub(s, lp + 1, rp))
         i = rp + 1
         let val = if ends_with(arg, "%") { parse_f64(sub(arg, 0, len(arg) - 1)) / 100.0 } else { parse_f64(arg) }
         if eq(fn_name, "blur") { out.filter_blur = parse_f64(arg) }
@@ -413,26 +413,26 @@ fn parse_filter_into(st: ComputedStyle, raw: string) -> ComputedStyle {
     return out
 }
 
-fn parse_box_4(val: string, base: f64, vw: f64, vh: f64, fsz: f64, idx: i64) -> f64 {
-    let mut s = trim(val)
+function parse_box_4(val: string, base: f64, vw: f64, vh: f64, fsz: f64, idx: i64): f64 {
+    let s = trim(val)
     while contains(s, "  ") { s = replace(s, "  ", " ") }
-    let c = split_count(s, " ")
-    let pick = if c == 1 { 0 }
+    const c = split_count(s, " ")
+    const pick = if c == 1 { 0 }
         else if c == 2 { if idx == 0 || idx == 2 { 0 } else { 1 } }
         else if c == 3 { if idx == 0 { 0 } else if idx == 1 || idx == 3 { 1 } else { 2 } }
         else { idx }
     return parse_length(split(s, " ", pick), base, vw, vh, fsz)
 }
 
-fn parse_font_shorthand(st: ComputedStyle, val: string, vw: f64, vh: f64) -> ComputedStyle {
-    let mut out = st
-    let mut s = trim(val)
+function parse_font_shorthand(st: ComputedStyle, val: string, vw: f64, vh: f64): ComputedStyle {
+    let out = st
+    let s = trim(val)
     while contains(s, "  ") { s = replace(s, "  ", " ") }
-    let cnt = split_count(s, " ")
-    let mut i: i64 = 0
+    const cnt = split_count(s, " ")
+    let i: i64 = 0
     while i < cnt {
-        let tok = split(s, " ", i)
-        let tl = lower(tok)
+        const tok = split(s, " ", i)
+        const tl = lower(tok)
         if eq(tl, "italic") || eq(tl, "oblique") || eq(tl, "small-caps") {
             i = i + 1
             continue
@@ -445,20 +445,20 @@ fn parse_font_shorthand(st: ComputedStyle, val: string, vw: f64, vh: f64) -> Com
             continue
         }
         // Size (optionally size/line-height)
-        let sl = find(tok, "/")
+        const sl = find(tok, "/")
         if sl > 0 {
-            let sz_s = sub(tok, 0, sl)
-            let lh_s = slice(tok, sl + 1)
+            const sz_s = sub(tok, 0, sl)
+            const lh_s = slice(tok, sl + 1)
             out.font_size = parse_length(sz_s, 16.0, vw, vh, 16.0)
-            let lh_v = parse_f64(lh_s)
+            const lh_v = parse_f64(lh_s)
             if ends_with(lower(lh_s), "px") && out.font_size > 0.0 { out.line_height = lh_v / out.font_size }
             else if lh_v > 0.0 { out.line_height = lh_v }
         } else {
             out.font_size = parse_length(tok, 16.0, vw, vh, 16.0)
         }
         // Remaining tokens form font-family
-        let mut fam = ""
-        let mut j = i + 1
+        let fam = ""
+        let j = i + 1
         while j < cnt {
             if !is_empty(fam) { fam = fam + " " }
             fam = fam + split(s, " ", j)
@@ -472,8 +472,8 @@ fn parse_font_shorthand(st: ComputedStyle, val: string, vw: f64, vh: f64) -> Com
     return out
 }
 
-fn parse_origin_coord(tok: string, is_x: bool, vw: f64, vh: f64, fsz: f64) -> f64 {
-    let tl = lower(trim(tok))
+function parse_origin_coord(tok: string, is_x: bool, vw: f64, vh: f64, fsz: f64): f64 {
+    const tl = lower(trim(tok))
     if eq(tl, "left") || eq(tl, "top") { return 0.0 }
     if eq(tl, "center") { return 0.5 }
     if eq(tl, "right") || eq(tl, "bottom") { return 1.0 }
@@ -481,32 +481,32 @@ fn parse_origin_coord(tok: string, is_x: bool, vw: f64, vh: f64, fsz: f64) -> f6
     return parse_length(tl, if is_x { vw } else { vh }, vw, vh, fsz)
 }
 
-fn origin_is_pct(tok: string) -> bool {
-    let tl = lower(trim(tok))
+function origin_is_pct(tok: string): bool {
+    const tl = lower(trim(tok))
     return eq(tl, "left") || eq(tl, "top") || eq(tl, "center") || eq(tl, "right") || eq(tl, "bottom") || ends_with(tl, "%")
 }
 
-fn parse_clip_inset(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> ComputedStyle {
-    let mut out = st
+function parse_clip_inset(st: ComputedStyle, raw: string, vw: f64, vh: f64): ComputedStyle {
+    let out = st
     let s = lower(trim(raw))
     if eq(s, "none") || is_empty(s) {
         out.has_clip_inset = false
         return out
     }
     if !starts_with(s, "inset(") { return out }
-    let rp = find(s, ")")
+    const rp = find(s, ")")
     if rp <= 6 { return out }
-    let mut inner = trim(sub(s, 6, rp))
+    let inner = trim(sub(s, 6, rp))
     // Strip optional `round ...` suffix
-    let rnd = find(inner, " round")
+    const rnd = find(inner, " round")
     if rnd >= 0 { inner = trim(sub(inner, 0, rnd)) }
     while contains(inner, "  ") { inner = replace(inner, "  ", " ") }
-    let c = split_count(inner, " ")
+    const c = split_count(inner, " ")
     if c <= 0 { return out }
-    let t0 = split(inner, " ", 0)
-    let t1 = if c >= 2 { split(inner, " ", 1) } else { t0 }
-    let t2 = if c >= 3 { split(inner, " ", 2) } else { t0 }
-    let t3 = if c >= 4 { split(inner, " ", 3) } else { t1 }
+    const t0 = split(inner, " ", 0)
+    const t1 = if c >= 2 { split(inner, " ", 1) } else { t0 }
+    const t2 = if c >= 3 { split(inner, " ", 2) } else { t0 }
+    const t3 = if c >= 4 { split(inner, " ", 3) } else { t1 }
     out.has_clip_inset = true
     out.clip_t_pct = ends_with(t0, "%")
     out.clip_r_pct = ends_with(t1, "%")
@@ -519,17 +519,17 @@ fn parse_clip_inset(st: ComputedStyle, raw: string, vw: f64, vh: f64) -> Compute
     return out
 }
 
-export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars: Dict<string>, vw: f64, vh: f64) -> ComputedStyle {
-    let mut out = st
-    let prop = lower(trim(prop_raw))
-    let mut val = trim(resolve_vars(val_raw, vars))
+export function apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars: Dict<string>, vw: f64, vh: f64): ComputedStyle {
+    let out = st
+    const prop = lower(trim(prop_raw))
+    let val = trim(resolve_vars(val_raw, vars))
     // Strip !important
     if contains(lower(val), "!important") {
-        let imp = find(lower(val), "!important")
+        const imp = find(lower(val), "!important")
         val = trim(sub(val, 0, imp))
     }
     if is_empty(prop) || is_empty(val) { return out }
-    let vl = lower(val)
+    const vl = lower(val)
 
     if eq(prop, "display") { out.display = vl }
     else if eq(prop, "position") { out.position = vl }
@@ -538,7 +538,7 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
     else if eq(prop, "right") { out.has_right = true; out.right = parse_length(val, vw, vw, vh, out.font_size) }
     else if eq(prop, "bottom") { out.has_bottom = true; out.bottom = parse_length(val, vh, vw, vh, out.font_size) }
     else if eq(prop, "inset") {
-        let v = parse_length(val, vw, vw, vh, out.font_size)
+        const v = parse_length(val, vw, vw, vh, out.font_size)
         out.has_left = true; out.left = v
         out.has_top = true; out.top = v
         out.has_right = true; out.right = v
@@ -590,7 +590,7 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
             let inner = sub(vl, 7, len(vl) - 1)
             out.grid_cols = to_i64(parse_f64(trim(split(inner, ",", 0))))
         } else {
-            let mut s = vl
+            let s = vl
             while contains(s, "  ") { s = replace(s, "  ", " ") }
             out.grid_cols = split_count(s, " ")
         }
@@ -604,15 +604,15 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
             out.bg_grad_kind = 2
             out.bg_grad_stops = parse_gradient_stops(val)
         } else if contains(vl, "url(") {
-            let up = find(vl, "url(")
-            let ue = find_from(val, ")", up + 4)
+            const up = find(vl, "url(")
+            const ue = find_from(val, ")", up + 4)
             if ue > up + 4 {
-                let mut u = trim(sub(val, up + 4, ue))
+                let u = trim(sub(val, up + 4, ue))
                 u = replace(replace(u, "'", ""), "\"", "")
                 out.bg_img_url = u
             }
         } else {
-            let c = parse_color(val)
+            const c = parse_color(val)
             if c >= 0 {
                 out.bg_rgba = c
                 if eq(prop, "background") { out.bg_grad_kind = 0 }
@@ -623,10 +623,10 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
         if eq(vl, "cover") || eq(vl, "contain") || eq(vl, "auto") {
             out.bg_size_mode = vl
         } else {
-            let mut s = vl
+            let s = vl
             while contains(s, "  ") { s = replace(s, "  ", " ") }
-            let t0 = split(s, " ", 0)
-            let t1 = if split_count(s, " ") >= 2 { split(s, " ", 1) } else { t0 }
+            const t0 = split(s, " ", 0)
+            const t1 = if split_count(s, " ") >= 2 { split(s, " ", 1) } else { t0 }
             out.bg_size_mode = "explicit"
             out.bg_size_pct = ends_with(t0, "%")
             out.bg_size_x = parse_f64(t0)
@@ -634,16 +634,16 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
         }
     }
     else if eq(prop, "background-position") {
-        let mut s = vl
+        let s = vl
         while contains(s, "  ") { s = replace(s, "  ", " ") }
-        let t0 = split(s, " ", 0)
-        let t1 = if split_count(s, " ") >= 2 { split(s, " ", 1) } else { "50%" }
+        const t0 = split(s, " ", 0)
+        const t1 = if split_count(s, " ") >= 2 { split(s, " ", 1) } else { "50%" }
         out.bg_pos_pct = ends_with(t0, "%") || eq(t0, "left") || eq(t0, "center") || eq(t0, "right")
         out.bg_pos_x = if eq(t0, "left") { 0.0 } else if eq(t0, "center") { 50.0 } else if eq(t0, "right") { 100.0 } else { parse_f64(t0) }
         out.bg_pos_y = if eq(t1, "top") { 0.0 } else if eq(t1, "center") { 50.0 } else if eq(t1, "bottom") { 100.0 } else { parse_f64(t1) }
     }
     else if eq(prop, "color") {
-        let c = parse_color(val)
+        const c = parse_color(val)
         if c >= 0 { out.color_rgba = c }
     }
     else if eq(prop, "font") {
@@ -663,7 +663,7 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
         else if !eq(vl, "inherit") { out.font_weight = to_i64(parse_f64(val)) }
     }
     else if eq(prop, "line-height") {
-        let lh = parse_f64(val)
+        const lh = parse_f64(val)
         if ends_with(vl, "px") && out.font_size > 0.0 { out.line_height = lh / out.font_size }
         else if lh > 0.0 { out.line_height = lh }
     }
@@ -694,20 +694,20 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
             let bw = parse_f64(split(val, " ", 0))
             if bw > 0.0 { out.border_w = bw }
             // Color is usually after "solid"
-            let sp2 = find(val, "solid ")
-            let col_part = if sp2 >= 0 { trim(slice(val, sp2 + 6)) } else { trim(split(val, " ", split_count(val, " ") - 1)) }
+            const sp2 = find(val, "solid ")
+            const col_part = if sp2 >= 0 { trim(slice(val, sp2 + 6)) } else { trim(split(val, " ", split_count(val, " ") - 1)) }
             let bc = parse_color(col_part)
             if bc >= 0 { out.border_rgba = bc }
         }
     }
     else if eq(prop, "border-top") || eq(prop, "border-right") || eq(prop, "border-bottom") || eq(prop, "border-left") {
-        let mut bw = 0.0
-        let mut bc: i64 = 0
+        let bw = 0.0
+        let bc: i64 = 0
         if !eq(vl, "none") && !eq(vl, "0") {
             bw = parse_f64(split(val, " ", 0))
-            let sp2 = find(val, "solid ")
-            let col_part = if sp2 >= 0 { trim(slice(val, sp2 + 6)) } else { trim(split(val, " ", split_count(val, " ") - 1)) }
-            let parsed_c = parse_color(col_part)
+            const sp2 = find(val, "solid ")
+            const col_part = if sp2 >= 0 { trim(slice(val, sp2 + 6)) } else { trim(split(val, " ", split_count(val, " ") - 1)) }
+            const parsed_c = parse_color(col_part)
             if parsed_c >= 0 { bc = parsed_c }
         }
         if eq(prop, "border-top") { out.bt_w = bw; out.bt_rgba = bc }
@@ -722,7 +722,7 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
     }
     else if eq(prop, "border-radius") {
         if ends_with(vl, "%") {
-            let pct = parse_f64(sub(vl, 0, len(vl) - 1))
+            const pct = parse_f64(sub(vl, 0, len(vl) - 1))
             out.border_radius = if pct >= 50.0 { 9999.0 } else { pct * 2.0 }
         } else {
             out.border_radius = parse_length(split(val, " ", 0), 100.0, vw, vh, out.font_size)
@@ -757,7 +757,7 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
         out.perspective = if eq(vl, "none") { 0.0 } else { parse_length(val, vw, vw, vh, out.font_size) }
     }
     else if eq(prop, "perspective-origin") {
-        let mut s = trim(val)
+        let s = trim(val)
         while contains(s, "  ") { s = replace(s, "  ", " ") }
         if split_count(s, " ") >= 1 { out.persp_ox = parse_length(split(s, " ", 0), vw, vw, vh, out.font_size) }
         if split_count(s, " ") >= 2 { out.persp_oy = parse_length(split(s, " ", 1), vh, vw, vh, out.font_size) }
@@ -769,16 +769,16 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
         out.preserve_3d = eq(vl, "preserve-3d")
     }
     else if eq(prop, "transform-origin") {
-        let mut s = trim(val)
+        let s = trim(val)
         while contains(s, "  ") { s = replace(s, "  ", " ") }
-        let c = split_count(s, " ")
+        const c = split_count(s, " ")
         if c >= 1 {
-            let tx = split(s, " ", 0)
+            const tx = split(s, " ", 0)
             out.orig_x_pct = origin_is_pct(tx)
             out.orig_x = parse_origin_coord(tx, true, vw, vh, out.font_size)
         }
         if c >= 2 {
-            let ty = split(s, " ", 1)
+            const ty = split(s, " ", 1)
             out.orig_y_pct = origin_is_pct(ty)
             out.orig_y = parse_origin_coord(ty, false, vw, vh, out.font_size)
         }
@@ -794,9 +794,9 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
     }
     else if eq(prop, "backdrop-filter") || eq(prop, "-webkit-backdrop-filter") {
         let s = lower(trim(val))
-        let bp = find(s, "blur(")
+        const bp = find(s, "blur(")
         if bp >= 0 {
-            let ep = find_from(s, ")", bp + 5)
+            const ep = find_from(s, ")", bp + 5)
             if ep > bp + 5 {
                 out.backdrop_blur = parse_f64(trim(sub(s, bp + 5, ep)))
             }
@@ -805,14 +805,14 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
         }
     }
     else if eq(prop, "animation") {
-        let mut s = val
+        let s = val
         while contains(s, "  ") { s = replace(s, "  ", " ") }
-        let cnt = split_count(s, " ")
+        const cnt = split_count(s, " ")
         if cnt >= 1 { out.anim_name = split(s, " ", 0) }
         if cnt >= 2 { out.anim_dur = parse_time_sec(split(s, " ", 1)) }
-        let mut k: i64 = 2
+        let k: i64 = 2
         while k < cnt {
-            let tok = lower(split(s, " ", k))
+            const tok = lower(split(s, " ", k))
             if eq(tok, "infinite") { out.anim_iter = 999999.0 }
             else if eq(tok, "linear") || eq(tok, "ease") || eq(tok, "ease-in") || eq(tok, "ease-out") || eq(tok, "ease-in-out") || starts_with(tok, "cubic-bezier") {
                 out.anim_ease = tok
@@ -829,16 +829,16 @@ export fn apply_decl(st: ComputedStyle, prop_raw: string, val_raw: string, vars:
     return out
 }
 
-export fn apply_decls_raw(st: ComputedStyle, decls_raw: string, vars: Dict<string>, vw: f64, vh: f64) -> ComputedStyle {
+export function apply_decls_raw(st: ComputedStyle, decls_raw: string, vars: Dict<string>, vw: f64, vh: f64): ComputedStyle {
     if is_empty(decls_raw) { return st }
-    let mut cur = st
-    let cnt = split_count(decls_raw, ";")
-    let mut i: i64 = 0
+    let cur = st
+    const cnt = split_count(decls_raw, ";")
+    let i: i64 = 0
     while i < cnt {
-        let item = trim(split(decls_raw, ";", i))
-        let col = find(item, ":")
+        const item = trim(split(decls_raw, ";", i))
+        const col = find(item, ":")
         if col > 0 {
-            let prop = sub(item, 0, col)
+            const prop = sub(item, 0, col)
             let val = slice(item, col + 1)
             cur = apply_decl(cur, prop, val, vars, vw, vh)
         }
@@ -848,13 +848,13 @@ export fn apply_decls_raw(st: ComputedStyle, decls_raw: string, vars: Dict<strin
 }
 
 /// Evaluate `@keyframes` animation at `time_sec` and interpolate opacity + transform + position + color.
-fn apply_keyframe_anim(st: ComputedStyle, sheet: Stylesheet, time_sec: f64, vw: f64, vh: f64) -> ComputedStyle {
+function apply_keyframe_anim(st: ComputedStyle, sheet: Stylesheet, time_sec: f64, vw: f64, vh: f64): ComputedStyle {
     if is_empty(st.anim_name) || st.anim_dur <= 0.0 { return st }
-    let nkf = sheet.keyframes.len()
-    let mut stops_raw = ""
-    let mut ki: i64 = 0
+    const nkf = sheet.keyframes.len()
+    let stops_raw = ""
+    let ki: i64 = 0
     while ki < nkf {
-        let kf = sheet.keyframes.get(ki)
+        const kf = sheet.keyframes.get(ki)
         if eq(kf.name, st.anim_name) {
             stops_raw = kf.stops_raw
             break
@@ -863,8 +863,8 @@ fn apply_keyframe_anim(st: ComputedStyle, sheet: Stylesheet, time_sec: f64, vw: 
     }
     if is_empty(stops_raw) { return st }
 
-    let elapsed = time_sec - st.anim_delay
-    let mut prog = if elapsed <= 0.0 { 0.0 } else { elapsed / st.anim_dur }
+    const elapsed = time_sec - st.anim_delay
+    let prog = if elapsed <= 0.0 { 0.0 } else { elapsed / st.anim_dur }
     if prog > 1.0 {
         if st.anim_iter > 1.5 {
             prog = prog - f_floor(prog)
@@ -872,46 +872,46 @@ fn apply_keyframe_anim(st: ComputedStyle, sheet: Stylesheet, time_sec: f64, vw: 
             prog = 1.0
         }
     }
-    let eased = ease_eval(st.anim_ease, prog)
+    const eased = ease_eval(st.anim_ease, prog)
 
     // Parse stops inside stops_raw: `0% { ... } 50% { ... } 100% { ... }`
-    let pcts = List<f64>.new()
-    let bodies = List<string>.new()
-    let sn = len(stops_raw)
-    let mut pos: i64 = 0
+    const pcts = List<f64>.new()
+    const bodies = List<string>.new()
+    const sn = len(stops_raw)
+    let pos: i64 = 0
     while pos < sn {
-        let lb = find_from(stops_raw, "{", pos)
+        const lb = find_from(stops_raw, "{", pos)
         if lb < 0 { break }
-        let rb = find_from(stops_raw, "}", lb + 1)
+        const rb = find_from(stops_raw, "}", lb + 1)
         if rb < 0 { break }
-        let h = lower(trim(sub(stops_raw, pos, lb)))
-        let b = trim(sub(stops_raw, lb + 1, rb))
+        const h = lower(trim(sub(stops_raw, pos, lb)))
+        const b = trim(sub(stops_raw, lb + 1, rb))
         pos = rb + 1
-        let pct = if eq(h, "from") { 0.0 }
+        const pct = if eq(h, "from") { 0.0 }
             else if eq(h, "to") { 1.0 }
             else if ends_with(h, "%") { parse_f64(sub(h, 0, len(h) - 1)) / 100.0 }
             else { parse_f64(h) }
         pcts.push(pct)
         bodies.push(b)
     }
-    let m = pcts.len()
+    const m = pcts.len()
     if m == 0 { return st }
 
-    let mut lo: i64 = 0
-    let mut hi: i64 = m - 1
-    let mut k: i64 = 0
+    let lo: i64 = 0
+    let hi: i64 = m - 1
+    let k: i64 = 0
     while k < m {
         if pcts.get(k) <= eased { lo = k }
         if pcts.get(k) >= eased && k < hi { hi = k }
         k = k + 1
     }
-    let s_lo = apply_decls_raw(st, bodies.get(lo), sheet.vars, vw, vh)
+    const s_lo = apply_decls_raw(st, bodies.get(lo), sheet.vars, vw, vh)
     if lo == hi { return s_lo }
-    let s_hi = apply_decls_raw(st, bodies.get(hi), sheet.vars, vw, vh)
-    let span = pcts.get(hi) - pcts.get(lo)
-    let f = if span > 0.0001 { f_clamp((eased - pcts.get(lo)) / span, 0.0, 1.0) } else { 1.0 }
+    const s_hi = apply_decls_raw(st, bodies.get(hi), sheet.vars, vw, vh)
+    const span = pcts.get(hi) - pcts.get(lo)
+    const f = if span > 0.0001 { f_clamp((eased - pcts.get(lo)) / span, 0.0, 1.0) } else { 1.0 }
 
-    let mut out = s_lo
+    let out = s_lo
     out.opacity = lerp(s_lo.opacity, s_hi.opacity, f)
     out.tx = lerp(s_lo.tx, s_hi.tx, f)
     out.ty = lerp(s_lo.ty, s_hi.ty, f)
@@ -926,18 +926,18 @@ fn apply_keyframe_anim(st: ComputedStyle, sheet: Stylesheet, time_sec: f64, vw: 
 }
 
 /// Precompute base static cascaded styles ONCE per page load (avoids O(N*R) selector matching on every frame!).
-export fn compute_base_styles(doc: Document, sheet: Stylesheet, vw: f64, vh: f64) -> List<ComputedStyle> {
-    let n = doc.nodes.len()
-    let styles = List<ComputedStyle>.new()
-    let nrules = sheet.rules.len()
+export function compute_base_styles(doc: Document, sheet: Stylesheet, vw: f64, vh: f64): List<ComputedStyle> {
+    const n = doc.nodes.len()
+    const styles = List<ComputedStyle>.new()
+    const nrules = sheet.rules.len()
 
-    let mut i: i64 = 0
+    let i: i64 = 0
     while i < n {
-        let nd = doc.nodes.get(i)
-        let mut st = default_style(nd.tag)
+        const nd = doc.nodes.get(i)
+        let st = default_style(nd.tag)
 
         if nd.parent >= 0 && nd.parent < styles.len() {
-            let pst = styles.get(nd.parent)
+            const pst = styles.get(nd.parent)
             st.color_rgba = pst.color_rgba
             st.font_family = pst.font_family
             if !eq(nd.tag, "h1") && !eq(nd.tag, "h2") && !eq(nd.tag, "h3") {
@@ -952,12 +952,12 @@ export fn compute_base_styles(doc: Document, sheet: Stylesheet, vw: f64, vh: f64
         }
 
         if !nd.is_text && i > 0 {
-            let mut tier: i64 = 0
+            let tier: i64 = 0
             while tier < 3 {
-                let mut ri: i64 = 0
+                let ri: i64 = 0
                 while ri < nrules {
-                    let rule = sheet.rules.get(ri)
-                    let r_tier = if rule.specificity >= 100 { 2 } else if rule.specificity >= 10 { 1 } else { 0 }
+                    const rule = sheet.rules.get(ri)
+                    const r_tier = if rule.specificity >= 100 { 2 } else if rule.specificity >= 10 { 1 } else { 0 }
                     if r_tier == tier && match_selector(doc, i, rule.selector) {
                         st = apply_decls_raw(st, rule.decls_raw, sheet.vars, vw, vh)
                     }
@@ -977,16 +977,16 @@ export fn compute_base_styles(doc: Document, sheet: Stylesheet, vw: f64, vh: f64
 }
 
 /// Fast per-frame style update from cached `base_styles` (only evaluates `@keyframes`, JS mutations, and time windows!).
-export fn compute_frame_styles(doc: Document, sheet: Stylesheet, base_styles: List<ComputedStyle>, time_sec: f64, vw: f64, vh: f64) -> List<ComputedStyle> {
-    let n = doc.nodes.len()
-    let styles = List<ComputedStyle>.new()
-    let mut i: i64 = 0
+export function compute_frame_styles(doc: Document, sheet: Stylesheet, base_styles: List<ComputedStyle>, time_sec: f64, vw: f64, vh: f64): List<ComputedStyle> {
+    const n = doc.nodes.len()
+    const styles = List<ComputedStyle>.new()
+    let i: i64 = 0
     while i < n {
-        let nd = doc.nodes.get(i)
-        let mut st = if i < base_styles.len() { base_styles.get(i) } else { default_style(nd.tag) }
+        const nd = doc.nodes.get(i)
+        let st = if i < base_styles.len() { base_styles.get(i) } else { default_style(nd.tag) }
         // Inherit CSS `visibility` and dynamically updated parent `font` properties (e.g. JS `style.cssText = 'font: ...'`)
         if nd.parent >= 0 && nd.parent < styles.len() {
-            let pst = styles.get(nd.parent)
+            const pst = styles.get(nd.parent)
             if pst.visibility_hidden {
                 st.visibility_hidden = true
             }
@@ -1005,7 +1005,7 @@ export fn compute_frame_styles(doc: Document, sheet: Stylesheet, base_styles: Li
                 st = apply_decls_raw(st, nd.style_js, sheet.vars, vw, vh)
             }
             if nd.has_time_window {
-                let end_t = nd.data_start + nd.data_duration
+                const end_t = nd.data_start + nd.data_duration
                 if time_sec < nd.data_start || time_sec > end_t {
                     st.display = "none"
                 }
@@ -1018,11 +1018,11 @@ export fn compute_frame_styles(doc: Document, sheet: Stylesheet, base_styles: Li
 }
 
 /// Recompute cached `base_styles` after JS dynamically appends nodes or changes `class`/`id`.
-export fn sync_base_styles(doc: Document, sheet: Stylesheet, base_styles: List<ComputedStyle>, vw: f64, vh: f64) {
-    let fresh = compute_base_styles(doc, sheet, vw, vh)
-    let n = fresh.len()
-    let old_n = base_styles.len()
-    let mut i: i64 = 0
+export function sync_base_styles(doc: Document, sheet: Stylesheet, base_styles: List<ComputedStyle>, vw: f64, vh: f64) {
+    const fresh = compute_base_styles(doc, sheet, vw, vh)
+    const n = fresh.len()
+    const old_n = base_styles.len()
+    let i: i64 = 0
     while i < n {
         if i < old_n {
             base_styles.set(i, fresh.get(i))
@@ -1034,8 +1034,8 @@ export fn sync_base_styles(doc: Document, sheet: Stylesheet, base_styles: List<C
 }
 
 /// Check whether a CSS property name is supported by ArcaMotion's layout & paint engine.
-export fn is_supported_css_prop(prop_raw: string) -> bool {
-    let p = lower(trim(prop_raw))
+export function is_supported_css_prop(prop_raw: string): bool {
+    const p = lower(trim(prop_raw))
     if is_empty(p) || starts_with(p, "--") { return true }
     if eq(p, "box-sizing") || eq(p, "display") || eq(p, "position") { return true }
     if eq(p, "left") || eq(p, "top") || eq(p, "right") || eq(p, "bottom") || eq(p, "inset") { return true }
@@ -1054,7 +1054,7 @@ export fn is_supported_css_prop(prop_raw: string) -> bool {
 }
 
 /// Compute cascaded styles for every node in `doc` at `time_sec`.
-export fn compute_styles(doc: Document, sheet: Stylesheet, time_sec: f64, vw: f64, vh: f64) -> List<ComputedStyle> {
-    let base = compute_base_styles(doc, sheet, vw, vh)
+export function compute_styles(doc: Document, sheet: Stylesheet, time_sec: f64, vw: f64, vh: f64): List<ComputedStyle> {
+    const base = compute_base_styles(doc, sheet, vw, vh)
     return compute_frame_styles(doc, sheet, base, time_sec, vw, vh)
 }

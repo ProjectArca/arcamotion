@@ -1,6 +1,6 @@
 # ArcaMotion
 
-Native, headless HTML5 / CSS3 / SVG / Canvas 2D / GSAP / HyperFrames motion-graphics video renderer written in **Arca `0.2.0`** — with real `filter: blur()`, `backdrop-filter: blur()`, CSS outer `box-shadow` cutouts, native `<audio>` multi-track muxing, and zero Chromium/browser runtime overhead.
+Native, headless HTML5 / CSS3 / SVG / Canvas 2D / GSAP / HyperFrames motion-graphics video renderer written in **Arca `0.3.0`** — with real `filter: blur()`, `backdrop-filter: blur()`, CSS outer `box-shadow` cutouts, native `<audio>` multi-track muxing, and zero Chromium/browser runtime overhead.
 
 ![ArcaMotion vs BloodMotion vs HyperFrames Benchmark](bench/benchmark-overview.png)
 
@@ -8,10 +8,10 @@ Native, headless HTML5 / CSS3 / SVG / Canvas 2D / GSAP / HyperFrames motion-grap
 
 - **Supported Platforms:**
   - **macOS Apple Silicon (`darwin/arm64`):** ARM64 NEON SIMD + CoreText + ImageIO (`pkg/raster`) and `JavaScriptCore.framework` (`pkg/jsc`). Supports both `libx264` and Apple VideoToolbox (`--hw`).
-  - **Linux (`x86_64` & `aarch64`):** Portable C/NEON rasterizer + `stb_truetype` / `stb_image` (`pkg/raster`, auto-discovers system TrueType fonts under `/usr/share/fonts`) and embedded **QuickJS-NG** (`pkg/jsc`). Prebuilt release binaries are stripped and require **`glibc >= 2.35`** (Ubuntu 22.04+, Debian 12+, Fedora 36+; older distros can build from source with Arca `0.2.0` + `gcc`/`clang` + `-lm -lpthread`).
+  - **Linux (`x86_64` & `aarch64`):** Portable C/NEON rasterizer + `stb_truetype` / `stb_image` (`pkg/raster`, auto-discovers system TrueType fonts under `/usr/share/fonts`) and embedded **QuickJS-NG** (`pkg/jsc`). Prebuilt release binaries are stripped and require **`glibc >= 2.35`** (Ubuntu 22.04+, Debian 12+, Fedora 36+; older distros can build from source with Arca `0.3.0` + `gcc`/`clang` + `-lm -lpthread`).
     - **Optional WebGL2 on Linux:** 2D/HTML/CSS/SVG/Canvas renders need zero GPU libraries. For `getContext('webgl2')` compositions, install Mesa EGL/GLES runtime libraries (`sudo apt-get install libegl1 libgles2 libgl1-mesa-dri` on Debian/Ubuntu, `sudo dnf install mesa-libEGL mesa-libGLES` on Fedora/RHEL, or `sudo pacman -S mesa` on Arch). If absent, `arcamotion doctor`, `check`, and `render` emit an explicit `WEBGL2_UNAVAILABLE` guidance warning instead of failing silently.
   - **Windows:** Experimental / stubs only (not yet supported for production rendering).
-- **Compiler (build from source):** **Arca `0.2.0`** (`arca --version` → `0.2.0`), matching `arca = "0.2.0"` in `arca.toml` and `arcamotion --version`. Download from [ProjectArca/arca releases](https://github.com/ProjectArca/arca/releases) (or download a prebuilt macOS/Linux binary directly from [ArcaMotion releases](https://github.com/ProjectArca/arcamotion/releases)).
+- **Compiler (build from source):** **Arca `0.3.0`** (`arca --version` → `0.3.0`), matching `arca = "0.3.0"` in `arca.toml` and `arcamotion --version`. Download from [ProjectArca/arca releases](https://github.com/ProjectArca/arca/releases) (or download a prebuilt macOS/Linux binary directly from [ArcaMotion releases](https://github.com/ProjectArca/arcamotion/releases)).
 - **Runtime (`ffmpeg`):** `ffmpeg` on `PATH` (`brew install ffmpeg` on macOS, `sudo apt-get install ffmpeg` on Debian/Ubuntu) is required for default `libx264`, `--hw` (VideoToolbox), `h265`, `webm`, `mov`, `gif`, and `<audio>` track muxing.
   - **Without `ffmpeg`:** pass `--native` to use the built-in pure-Arca H.264 Baseline draft encoder (zero external tools, video-only, intended for fast offline drafts rather than final delivery quality).
 
@@ -20,7 +20,7 @@ Native, headless HTML5 / CSS3 / SVG / Canvas 2D / GSAP / HyperFrames motion-grap
 All first-party native adapters (`pkg/raster` and `pkg/jsc`) are vendored inside this repository so a clean clone builds out of the box on both **macOS** and **Linux**:
 
 ```sh
-# 1. Build from a clean clone (requires Arca 0.2.0)
+# 1. Build from a clean clone (requires Arca 0.3.0)
 arca build --backend=c -O3 -o build/arcamotion src/main.arca
 
 # 2. Verify environment (raster, JS engine, ffmpeg)

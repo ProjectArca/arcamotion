@@ -50,9 +50,9 @@ export struct Document {
     base_dir: string
 }
 
-export fn decode_entities(s: string) -> string {
+export function decode_entities(s: string): string {
     if !contains(s, "&") { return s }
-    let mut r = replace(s, "&lt;", "<")
+    let r = replace(s, "&lt;", "<")
     r = replace(r, "&gt;", ">")
     r = replace(r, "&quot;", "\"")
     r = replace(r, "&apos;", "'")
@@ -71,33 +71,33 @@ export fn decode_entities(s: string) -> string {
 }
 
 /// Extract attribute value by name (case-insensitive) from raw tag attribute string.
-export fn get_attr(attrs_raw: string, attr_name: string) -> string {
-    let n = len(attrs_raw)
+export function get_attr(attrs_raw: string, attr_name: string): string {
+    const n = len(attrs_raw)
     if n == 0 { return "" }
-    let target = lower(attr_name)
-    let mut i: i64 = 0
+    const target = lower(attr_name)
+    let i: i64 = 0
     while i < n {
         // skip whitespace
         while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
         if i >= n { break }
-        let name_start = i
+        const name_start = i
         while i < n {
-            let ch = sub(attrs_raw, i, i + 1)
+            const ch = sub(attrs_raw, i, i + 1)
             if eq(ch, "=") || eq(ch, "/") || eq(ch, ">") || is_ws(ch) { break }
             i = i + 1
         }
-        let key = lower(sub(attrs_raw, name_start, i))
+        const key = lower(sub(attrs_raw, name_start, i))
         while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
-        let mut val = ""
+        let val = ""
         if i < n && eq(sub(attrs_raw, i, i + 1), "=") {
             i = i + 1
             while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
             if i < n {
-                let q = sub(attrs_raw, i, i + 1)
+                const q = sub(attrs_raw, i, i + 1)
                 if eq(q, "\"") || eq(q, "'") {
                     i = i + 1
-                    let vstart = i
-                    let vend = find_from(attrs_raw, q, i)
+                    const vstart = i
+                    const vend = find_from(attrs_raw, q, i)
                     if vend >= 0 {
                         val = sub(attrs_raw, vstart, vend)
                         i = vend + 1
@@ -106,7 +106,7 @@ export fn get_attr(attrs_raw: string, attr_name: string) -> string {
                         i = n
                     }
                 } else {
-                    let vstart = i
+                    const vstart = i
                     while i < n && !is_ws(sub(attrs_raw, i, i + 1)) && !eq(sub(attrs_raw, i, i + 1), ">") {
                         i = i + 1
                     }
@@ -121,18 +121,18 @@ export fn get_attr(attrs_raw: string, attr_name: string) -> string {
     return ""
 }
 
-fn is_ws(ch: string) -> bool {
+function is_ws(ch: string): bool {
     return eq(ch, " ") || eq(ch, "\t") || eq(ch, "\n") || eq(ch, "\r")
 }
 
-fn is_void_tag(tag: string) -> bool {
+function is_void_tag(tag: string): bool {
     return eq(tag, "meta") || eq(tag, "link") || eq(tag, "img") || eq(tag, "br")
         || eq(tag, "hr") || eq(tag, "input") || eq(tag, "source") || eq(tag, "area")
         || eq(tag, "base") || eq(tag, "col") || eq(tag, "embed") || eq(tag, "param")
         || eq(tag, "track") || eq(tag, "wbr")
 }
 
-fn make_node(id: i64, parent: i64, is_text: bool, tag: string) -> DomNode {
+function make_node(id: i64, parent: i64, is_text: bool, tag: string): DomNode {
     return DomNode {
         id: id,
         parent: parent,
@@ -158,15 +158,15 @@ fn make_node(id: i64, parent: i64, is_text: bool, tag: string) -> DomNode {
     }
 }
 
-fn append_child(nodes: List<DomNode>, parent_id: i64, child_id: i64) {
-    let mut p = nodes.get(parent_id)
+function append_child(nodes: List<DomNode>, parent_id: i64, child_id: i64) {
+    const p = nodes.get(parent_id)
     if p.first_child < 0 {
         p.first_child = child_id
         p.last_child = child_id
         nodes.set(parent_id, p)
     } else {
-        let prev_last = p.last_child
-        let mut prev = nodes.get(prev_last)
+        const prev_last = p.last_child
+        let prev = nodes.get(prev_last)
         prev.next_sibling = child_id
         nodes.set(prev_last, prev)
         p.last_child = child_id
@@ -176,16 +176,16 @@ fn append_child(nodes: List<DomNode>, parent_id: i64, child_id: i64) {
 
 /// Collapse repeated ASCII whitespace in text nodes while preserving a single space
 /// between inline elements (e.g. `<span>a</span> <span>b</span>`).
-fn collapse_ws(s: string) -> string {
+function collapse_ws(s: string): string {
     if is_empty(s) { return "" }
-    let t = trim(s)
+    const t = trim(s)
     if is_empty(t) {
         if contains(s, "\n") || contains(s, "\r") { return "" }
         return " "
     }
-    let lead = is_ws(sub(s, 0, 1))
-    let trail = is_ws(sub(s, len(s) - 1, len(s)))
-    let mut r = replace(t, "\r", " ")
+    const lead = is_ws(sub(s, 0, 1))
+    const trail = is_ws(sub(s, len(s) - 1, len(s)))
+    let r = replace(t, "\r", " ")
     r = replace(r, "\n", " ")
     r = replace(r, "\t", " ")
     while contains(r, "  ") {
@@ -196,8 +196,8 @@ fn collapse_ws(s: string) -> string {
     return r
 }
 
-fn in_pre_stack(nodes: List<DomNode>, stack: List<i64>) -> bool {
-    let mut k = stack.len() - 1
+function in_pre_stack(nodes: List<DomNode>, stack: List<i64>): bool {
+    let k = stack.len() - 1
     while k > 0 {
         if eq(nodes.get(stack.get(k)).tag, "pre") { return true }
         k = k - 1
@@ -205,36 +205,36 @@ fn in_pre_stack(nodes: List<DomNode>, stack: List<i64>) -> bool {
     return false
 }
 
-export fn parse_html(html: string, base_dir: string) -> Document {
-    let nodes = List<DomNode>.new()
-    let css_links = List<string>.new()
-    let scripts = List<ScriptEntry>.new()
+export function parse_html(html: string, base_dir: string): Document {
+    const nodes = List<DomNode>.new()
+    const css_links = List<string>.new()
+    const scripts = List<ScriptEntry>.new()
 
     // Node 0 = synthetic document root
     nodes.push(make_node(0, -1, false, "#document"))
 
-    let stack = List<i64>.new()
+    const stack = List<i64>.new()
     stack.push(0)
 
-    let mut css_raw = ""
-    let mut comp_id = "main"
-    let mut width: i64 = 1920
-    let mut height: i64 = 1080
-    let mut fps: i64 = 30
-    let mut duration: f64 = 5.0
-    let mut max_end: f64 = 0.0
+    let css_raw = ""
+    let comp_id = "main"
+    let width: i64 = 1920
+    let height: i64 = 1080
+    let fps: i64 = 30
+    let duration: f64 = 5.0
+    let max_end: f64 = 0.0
 
-    let n = len(html)
-    let mut i: i64 = 0
+    const n = len(html)
+    let i: i64 = 0
     while i < n {
-        let lt = find_from(html, "<", i)
+        const lt = find_from(html, "<", i)
         if lt < 0 {
-            let raw_tail = decode_entities(slice(html, i))
-            let tail = if in_pre_stack(nodes, stack) { replace(raw_tail, "\r", "") } else { collapse_ws(raw_tail) }
+            const raw_tail = decode_entities(slice(html, i))
+            const tail = if in_pre_stack(nodes, stack) { replace(raw_tail, "\r", "") } else { collapse_ws(raw_tail) }
             if !is_empty(tail) {
-                let cur_p = stack.get(stack.len() - 1)
-                let nid = nodes.len()
-                let mut tn = make_node(nid, cur_p, true, "#text")
+                const cur_p = stack.get(stack.len() - 1)
+                const nid = nodes.len()
+                const tn = make_node(nid, cur_p, true, "#text")
                 tn.text = tail
                 nodes.push(tn)
                 append_child(nodes, cur_p, nid)
@@ -242,12 +242,12 @@ export fn parse_html(html: string, base_dir: string) -> Document {
             break
         }
         if lt > i {
-            let raw_txt = decode_entities(sub(html, i, lt))
-            let txt = if in_pre_stack(nodes, stack) { replace(raw_txt, "\r", "") } else { collapse_ws(raw_txt) }
+            const raw_txt = decode_entities(sub(html, i, lt))
+            const txt = if in_pre_stack(nodes, stack) { replace(raw_txt, "\r", "") } else { collapse_ws(raw_txt) }
             if !is_empty(txt) {
-                let cur_p = stack.get(stack.len() - 1)
-                let nid = nodes.len()
-                let mut tn = make_node(nid, cur_p, true, "#text")
+                const cur_p = stack.get(stack.len() - 1)
+                const nid = nodes.len()
+                const tn = make_node(nid, cur_p, true, "#text")
                 tn.text = txt
                 nodes.push(tn)
                 append_child(nodes, cur_p, nid)
@@ -255,13 +255,13 @@ export fn parse_html(html: string, base_dir: string) -> Document {
         }
         // Check HTML comment <!-- ... -->
         if starts_with(sub(html, lt, lt + 4), "<!--") {
-            let end_c = find_from(html, "-->", lt + 4)
+            const end_c = find_from(html, "-->", lt + 4)
             if end_c < 0 { break }
             i = end_c + 3
             continue
         }
         // Check DOCTYPE or processing instruction
-        let next1 = sub(html, lt + 1, lt + 2)
+        const next1 = sub(html, lt + 1, lt + 2)
         if eq(next1, "!") || eq(next1, "?") {
             let gt = find_from(html, ">", lt + 2)
             if gt < 0 { break }
@@ -269,10 +269,10 @@ export fn parse_html(html: string, base_dir: string) -> Document {
             continue
         }
         // Find closing '>' respecting quotes
-        let mut gt = lt + 1
-        let mut in_q = ""
+        let gt = lt + 1
+        let in_q = ""
         while gt < n {
-            let ch = sub(html, gt, gt + 1)
+            const ch = sub(html, gt, gt + 1)
             if !is_empty(in_q) {
                 if eq(ch, in_q) { in_q = "" }
             } else {
@@ -283,17 +283,17 @@ export fn parse_html(html: string, base_dir: string) -> Document {
         }
         if gt >= n { break }
 
-        let tag_body = trim(sub(html, lt + 1, gt))
+        const tag_body = trim(sub(html, lt + 1, gt))
         i = gt + 1
         if is_empty(tag_body) { continue }
 
         // Closing tag </tag>
         if starts_with(tag_body, "/") {
-            let close_name = lower(trim(slice(tag_body, 1)))
-            let mut k = stack.len() - 1
+            const close_name = lower(trim(slice(tag_body, 1)))
+            let k = stack.len() - 1
             while k > 0 {
-                let sid = stack.get(k)
-                let sn = nodes.get(sid)
+                const sid = stack.get(k)
+                const sn = nodes.get(sid)
                 if eq(sn.tag, close_name) {
                     while stack.len() > k {
                         stack.pop()
@@ -306,40 +306,40 @@ export fn parse_html(html: string, base_dir: string) -> Document {
         }
 
         // Self-closing?
-        let self_close = ends_with(tag_body, "/")
-        let clean_body = if self_close { trim(sub(tag_body, 0, len(tag_body) - 1)) } else { tag_body }
+        const self_close = ends_with(tag_body, "/")
+        const clean_body = if self_close { trim(sub(tag_body, 0, len(tag_body) - 1)) } else { tag_body }
 
         // Split tag name and attrs
-        let mut sp: i64 = 0
-        let clen = len(clean_body)
+        let sp: i64 = 0
+        const clen = len(clean_body)
         while sp < clen && !is_ws(sub(clean_body, sp, sp + 1)) {
             sp = sp + 1
         }
-        let tag_name = lower(sub(clean_body, 0, sp))
-        let attrs_raw = if sp < clen { trim(slice(clean_body, sp)) } else { "" }
+        const tag_name = lower(sub(clean_body, 0, sp))
+        const attrs_raw = if sp < clen { trim(slice(clean_body, sp)) } else { "" }
 
         // Special raw-text elements: <style> and <script>
         if eq(tag_name, "style") && !self_close {
-            let lower_rest = lower(slice(html, i))
-            let close_pos = find(lower_rest, "</style>")
+            const lower_rest = lower(slice(html, i))
+            const close_pos = find(lower_rest, "</style>")
             if close_pos >= 0 {
-                let css_chunk = sub(html, i, i + close_pos)
+                const css_chunk = sub(html, i, i + close_pos)
                 css_raw = css_raw + "\n" + css_chunk
                 i = i + close_pos + 8
             }
             continue
         }
         if eq(tag_name, "script") {
-            let src_attr = get_attr(attrs_raw, "src")
+            const src_attr = get_attr(attrs_raw, "src")
             if self_close {
                 if !is_empty(src_attr) {
                     scripts.push(ScriptEntry { src: src_attr, inline_code: "" })
                 }
                 continue
             }
-            let lower_rest = lower(slice(html, i))
-            let close_pos = find(lower_rest, "</script>")
-            let mut code = ""
+            const lower_rest = lower(slice(html, i))
+            const close_pos = find(lower_rest, "</script>")
+            let code = ""
             if close_pos >= 0 {
                 code = sub(html, i, i + close_pos)
                 i = i + close_pos + 9
@@ -350,17 +350,17 @@ export fn parse_html(html: string, base_dir: string) -> Document {
 
         // <link rel="stylesheet" href="...">
         if eq(tag_name, "link") {
-            let rel = lower(get_attr(attrs_raw, "rel"))
-            let href = get_attr(attrs_raw, "href")
+            const rel = lower(get_attr(attrs_raw, "rel"))
+            const href = get_attr(attrs_raw, "href")
             if eq(rel, "stylesheet") && !is_empty(href) {
                 css_links.push(href)
             }
             continue
         }
 
-        let cur_p = stack.get(stack.len() - 1)
-        let nid = nodes.len()
-        let mut node = make_node(nid, cur_p, false, tag_name)
+        const cur_p = stack.get(stack.len() - 1)
+        const nid = nodes.len()
+        const node = make_node(nid, cur_p, false, tag_name)
         node.dom_id = get_attr(attrs_raw, "id")
         node.classes = get_attr(attrs_raw, "class")
         node.style_inline = get_attr(attrs_raw, "style")
@@ -368,28 +368,28 @@ export fn parse_html(html: string, base_dir: string) -> Document {
         node.src = get_attr(attrs_raw, "src")
 
         // HyperFrames composition metadata
-        let d_comp = get_attr(attrs_raw, "data-composition-id")
+        const d_comp = get_attr(attrs_raw, "data-composition-id")
         if !is_empty(d_comp) { comp_id = d_comp }
-        let d_w = get_attr(attrs_raw, "data-width")
+        const d_w = get_attr(attrs_raw, "data-width")
         if !is_empty(d_w) {
-            let wv = to_i64(parse_f64(d_w))
+            const wv = to_i64(parse_f64(d_w))
             if wv > 0 { width = wv }
         }
-        let d_h = get_attr(attrs_raw, "data-height")
+        const d_h = get_attr(attrs_raw, "data-height")
         if !is_empty(d_h) {
-            let hv = to_i64(parse_f64(d_h))
+            const hv = to_i64(parse_f64(d_h))
             if hv > 0 { height = hv }
         }
-        let d_fps = get_attr(attrs_raw, "data-fps")
+        const d_fps = get_attr(attrs_raw, "data-fps")
         if !is_empty(d_fps) {
-            let fv = to_i64(parse_f64(d_fps))
+            const fv = to_i64(parse_f64(d_fps))
             if fv > 0 { fps = fv }
         }
-        let d_start = get_attr(attrs_raw, "data-start")
-        let d_dur = get_attr(attrs_raw, "data-duration")
+        const d_start = get_attr(attrs_raw, "data-start")
+        const d_dur = get_attr(attrs_raw, "data-duration")
         if !is_empty(d_start) || !is_empty(d_dur) {
-            let st_v = if !is_empty(d_start) { parse_f64(d_start) } else { 0.0 }
-            let du_v = if !is_empty(d_dur) { parse_f64(d_dur) } else { 0.0 }
+            const st_v = if !is_empty(d_start) { parse_f64(d_start) } else { 0.0 }
+            const du_v = if !is_empty(d_dur) { parse_f64(d_dur) } else { 0.0 }
             if !is_empty(d_comp) && du_v > 0.0 {
                 duration = du_v
             } else {
@@ -428,11 +428,11 @@ export fn parse_html(html: string, base_dir: string) -> Document {
 }
 
 /// Find first node with given tag name (e.g., "body"), or 0 if not found.
-export fn find_tag(doc: Document, tag: string) -> i64 {
-    let n = doc.nodes.len()
-    let mut i: i64 = 0
+export function find_tag(doc: Document, tag: string): i64 {
+    const n = doc.nodes.len()
+    let i: i64 = 0
     while i < n {
-        let nd = doc.nodes.get(i)
+        const nd = doc.nodes.get(i)
         if !nd.is_text && eq(nd.tag, tag) { return i }
         i = i + 1
     }
@@ -440,13 +440,13 @@ export fn find_tag(doc: Document, tag: string) -> i64 {
 }
 
 /// Collect direct text content of an element.
-export fn node_direct_text(doc: Document, nid: i64) -> string {
-    let nd = doc.nodes.get(nid)
+export function node_direct_text(doc: Document, nid: i64): string {
+    const nd = doc.nodes.get(nid)
     if nd.has_text_js { return nd.text_js }
-    let mut out = ""
-    let mut c = nd.first_child
+    let out = ""
+    let c = nd.first_child
     while c >= 0 {
-        let ch = doc.nodes.get(c)
+        const ch = doc.nodes.get(c)
         if ch.is_text {
             out = out + ch.text
         }
@@ -455,36 +455,36 @@ export fn node_direct_text(doc: Document, nid: i64) -> string {
     return trim(out)
 }
 
-fn escape_attr_val(v: string) -> string {
+function escape_attr_val(v: string): string {
     return replace(v, "\"", "&quot;")
 }
 
 /// Replace an existing attribute value in `attrs_raw` (O(1) bounded size) or append if missing.
-export fn upsert_attr(attrs_raw: string, attr_name: string, val: string) -> string {
-    let target = lower(attr_name)
-    let n = len(attrs_raw)
-    let mut out = ""
-    let mut found = false
-    let mut i: i64 = 0
+export function upsert_attr(attrs_raw: string, attr_name: string, val: string): string {
+    const target = lower(attr_name)
+    const n = len(attrs_raw)
+    let out = ""
+    let found = false
+    let i: i64 = 0
     while i < n {
         while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
         if i >= n { break }
-        let tok_start = i
+        const tok_start = i
         while i < n {
-            let ch = sub(attrs_raw, i, i + 1)
+            const ch = sub(attrs_raw, i, i + 1)
             if eq(ch, "=") || eq(ch, "/") || eq(ch, ">") || is_ws(ch) { break }
             i = i + 1
         }
-        let key = lower(sub(attrs_raw, tok_start, i))
+        const key = lower(sub(attrs_raw, tok_start, i))
         while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
         if i < n && eq(sub(attrs_raw, i, i + 1), "=") {
             i = i + 1
             while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
             if i < n {
-                let q = sub(attrs_raw, i, i + 1)
+                const q = sub(attrs_raw, i, i + 1)
                 if eq(q, "\"") || eq(q, "'") {
                     i = i + 1
-                    let vend = find_from(attrs_raw, q, i)
+                    const vend = find_from(attrs_raw, q, i)
                     if vend >= 0 { i = vend + 1 } else { i = n }
                 } else {
                     while i < n && !is_ws(sub(attrs_raw, i, i + 1)) && !eq(sub(attrs_raw, i, i + 1), ">") {
@@ -500,7 +500,7 @@ export fn upsert_attr(attrs_raw: string, attr_name: string, val: string) -> stri
                 found = true
             }
         } else {
-            let chunk = trim(sub(attrs_raw, tok_start, i))
+            const chunk = trim(sub(attrs_raw, tok_start, i))
             if !is_empty(chunk) {
                 if !is_empty(out) { out = out + " " }
                 out = out + chunk
@@ -515,30 +515,30 @@ export fn upsert_attr(attrs_raw: string, attr_name: string, val: string) -> stri
 }
 
 /// Remove an attribute from `attrs_raw`.
-export fn remove_attr(attrs_raw: string, attr_name: string) -> string {
-    let target = lower(attr_name)
-    let n = len(attrs_raw)
-    let mut out = ""
-    let mut i: i64 = 0
+export function remove_attr(attrs_raw: string, attr_name: string): string {
+    const target = lower(attr_name)
+    const n = len(attrs_raw)
+    let out = ""
+    let i: i64 = 0
     while i < n {
         while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
         if i >= n { break }
-        let tok_start = i
+        const tok_start = i
         while i < n {
-            let ch = sub(attrs_raw, i, i + 1)
+            const ch = sub(attrs_raw, i, i + 1)
             if eq(ch, "=") || eq(ch, "/") || eq(ch, ">") || is_ws(ch) { break }
             i = i + 1
         }
-        let key = lower(sub(attrs_raw, tok_start, i))
+        const key = lower(sub(attrs_raw, tok_start, i))
         while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
         if i < n && eq(sub(attrs_raw, i, i + 1), "=") {
             i = i + 1
             while i < n && is_ws(sub(attrs_raw, i, i + 1)) { i = i + 1 }
             if i < n {
-                let q = sub(attrs_raw, i, i + 1)
+                const q = sub(attrs_raw, i, i + 1)
                 if eq(q, "\"") || eq(q, "'") {
                     i = i + 1
-                    let vend = find_from(attrs_raw, q, i)
+                    const vend = find_from(attrs_raw, q, i)
                     if vend >= 0 { i = vend + 1 } else { i = n }
                 } else {
                     while i < n && !is_ws(sub(attrs_raw, i, i + 1)) && !eq(sub(attrs_raw, i, i + 1), ">") {
@@ -548,7 +548,7 @@ export fn remove_attr(attrs_raw: string, attr_name: string) -> string {
             }
         }
         if !eq(key, target) {
-            let chunk = trim(sub(attrs_raw, tok_start, i))
+            const chunk = trim(sub(attrs_raw, tok_start, i))
             if !is_empty(chunk) {
                 if !is_empty(out) { out = out + " " }
                 out = out + chunk
@@ -559,13 +559,13 @@ export fn remove_attr(attrs_raw: string, attr_name: string) -> string {
 }
 
 /// Dynamically add a JS-created element node to `doc.nodes` and link it to `parent_id`.
-export fn doc_add_js_node(doc: Document, nid: i64, parent_id: i64, tag: string, dom_id: string, classes: string, style_inline: string, attrs_raw: string, text: string) {
+export function doc_add_js_node(doc: Document, nid: i64, parent_id: i64, tag: string, dom_id: string, classes: string, style_inline: string, attrs_raw: string, text: string) {
     while doc.nodes.len() < nid {
-        let pad_id = doc.nodes.len()
+        const pad_id = doc.nodes.len()
         doc.nodes.push(make_node(pad_id, -1, false, "div"))
     }
-    let ltag = lower(tag)
-    let mut nd = make_node(nid, parent_id, false, ltag)
+    const ltag = lower(tag)
+    const nd = make_node(nid, parent_id, false, ltag)
     nd.dom_id = dom_id
     nd.classes = classes
     nd.style_inline = style_inline
@@ -586,13 +586,13 @@ export fn doc_add_js_node(doc: Document, nid: i64, parent_id: i64, tag: string, 
 }
 
 /// Dynamically add a JS-created `#text` node under `parent_id` (preserves inline order for mixed text + elements).
-export fn doc_add_js_text_node(doc: Document, nid: i64, parent_id: i64, text: string) {
+export function doc_add_js_text_node(doc: Document, nid: i64, parent_id: i64, text: string) {
     if parent_id < 0 || parent_id >= doc.nodes.len() { return }
     while doc.nodes.len() < nid {
-        let pad_id = doc.nodes.len()
+        const pad_id = doc.nodes.len()
         doc.nodes.push(make_node(pad_id, -1, false, "div"))
     }
-    let mut tn = make_node(nid, parent_id, true, "#text")
+    const tn = make_node(nid, parent_id, true, "#text")
     tn.text = text
     if nid == doc.nodes.len() {
         doc.nodes.push(tn)
@@ -603,22 +603,22 @@ export fn doc_add_js_text_node(doc: Document, nid: i64, parent_id: i64, text: st
 }
 
 /// Unlink `nid` from its current parent and attach it to `new_parent` (used by JS `appendChild` reparenting).
-export fn doc_reparent_node(doc: Document, nid: i64, new_parent: i64) {
+export function doc_reparent_node(doc: Document, nid: i64, new_parent: i64) {
     if nid <= 0 || nid >= doc.nodes.len() || new_parent < 0 || new_parent >= doc.nodes.len() { return }
-    let nd = doc.nodes.get(nid)
-    let old_p = nd.parent
+    const nd = doc.nodes.get(nid)
+    const old_p = nd.parent
     if old_p == new_parent { return }
     if old_p >= 0 && old_p < doc.nodes.len() {
-        let mut op = doc.nodes.get(old_p)
-        let mut prev: i64 = -1
-        let mut cur = op.first_child
+        const op = doc.nodes.get(old_p)
+        let prev: i64 = -1
+        let cur = op.first_child
         while cur >= 0 {
-            let cn = doc.nodes.get(cur)
+            const cn = doc.nodes.get(cur)
             if cur == nid {
                 if prev < 0 {
                     op.first_child = cn.next_sibling
                 } else {
-                    let mut pn = doc.nodes.get(prev)
+                    const pn = doc.nodes.get(prev)
                     pn.next_sibling = cn.next_sibling
                     doc.nodes.set(prev, pn)
                 }
@@ -632,7 +632,7 @@ export fn doc_reparent_node(doc: Document, nid: i64, new_parent: i64) {
             cur = cn.next_sibling
         }
     }
-    let mut moved = doc.nodes.get(nid)
+    const moved = doc.nodes.get(nid)
     moved.parent = new_parent
     moved.next_sibling = -1
     doc.nodes.set(nid, moved)
@@ -640,9 +640,9 @@ export fn doc_reparent_node(doc: Document, nid: i64, new_parent: i64) {
 }
 
 /// Clear all children of `parent_id` (used by JS `innerHTML = ...` / `replaceChildren()`).
-export fn doc_clear_children(doc: Document, parent_id: i64) {
+export function doc_clear_children(doc: Document, parent_id: i64) {
     if parent_id < 0 || parent_id >= doc.nodes.len() { return }
-    let mut p = doc.nodes.get(parent_id)
+    const p = doc.nodes.get(parent_id)
     p.first_child = -1
     p.last_child = -1
     p.text = ""
@@ -652,11 +652,11 @@ export fn doc_clear_children(doc: Document, parent_id: i64) {
 }
 
 /// Set or update an attribute on a DOM node from JS. Returns true if class/id changed (style re-cascade needed).
-export fn doc_set_attr(doc: Document, nid: i64, key: string, val: string) -> bool {
+export function doc_set_attr(doc: Document, nid: i64, key: string, val: string): bool {
     if nid < 0 || nid >= doc.nodes.len() { return false }
-    let mut nd = doc.nodes.get(nid)
-    let lk = lower(key)
-    let mut restyle = false
+    const nd = doc.nodes.get(nid)
+    const lk = lower(key)
+    let restyle = false
     if eq(lk, "id") { nd.dom_id = val; restyle = true }
     else if eq(lk, "class") { nd.classes = val; restyle = true }
     else if eq(lk, "src") { nd.src = val }
@@ -666,11 +666,11 @@ export fn doc_set_attr(doc: Document, nid: i64, key: string, val: string) -> boo
 }
 
 /// Remove an attribute from a DOM node from JS.
-export fn doc_remove_attr(doc: Document, nid: i64, key: string) -> bool {
+export function doc_remove_attr(doc: Document, nid: i64, key: string): bool {
     if nid < 0 || nid >= doc.nodes.len() { return false }
-    let mut nd = doc.nodes.get(nid)
-    let lk = lower(key)
-    let mut restyle = false
+    const nd = doc.nodes.get(nid)
+    const lk = lower(key)
+    let restyle = false
     if eq(lk, "id") { nd.dom_id = ""; restyle = true }
     else if eq(lk, "class") { nd.classes = ""; restyle = true }
     else if eq(lk, "src") { nd.src = "" }

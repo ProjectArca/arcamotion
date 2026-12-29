@@ -21,39 +21,39 @@ import { FrameCache, cache_new, cache_can_reuse, cache_record_drawn, cache_recor
 import { mp4_create, mp4_push_frame, mp4_finish } from "@/h264/encoder"
 import { AudioTrack, discover_audio_tracks } from "@/sound/mixer"
 
-fn build_audio_mux_cmd(video_in: string, is_concat: bool, tracks: List<AudioTrack>, base_dir: string, out_path: string, tmp_dir: string) -> string needs { Fs, Stdio } {
-    let nt = tracks.len()
-    let mut cmd = if is_concat {
+function build_audio_mux_cmd(video_in: string, is_concat: bool, tracks: List<AudioTrack>, base_dir: string, out_path: string, tmp_dir: string): string needs { Fs, Stdio } {
+    const nt = tracks.len()
+    let cmd = if is_concat {
         "ffmpeg -y -loglevel error -f concat -safe 0 -i \"" + video_in + "\""
     } else {
         "ffmpeg -y -loglevel error -i \"" + video_in + "\""
     }
-    let mut i: i64 = 0
+    let i: i64 = 0
     while i < nt {
-        let tr = tracks.get(i)
-        let mut apath = if starts_with(tr.src, "/") { tr.src } else { base_dir + "/" + tr.src }
+        const tr = tracks.get(i)
+        let apath = if starts_with(tr.src, "/") { tr.src } else { base_dir + "/" + tr.src }
         if starts_with(tr.src, "sfx:") {
-            let preset = slice(tr.src, 4)
+            const preset = slice(tr.src, 4)
             mkdir_p(tmp_dir)
             apath = tmp_dir + "/sfx_" + preset + "_" + to_string(i) + ".wav"
-            let dur = if tr.duration_sec > 0.05 { tr.duration_sec } else { 0.8 }
-            let _ok = generate_sfx(preset, dur, tr.fx, apath)
+            const dur = if tr.duration_sec > 0.05 { tr.duration_sec } else { 0.8 }
+            const _ok = generate_sfx(preset, dur, tr.fx, apath)
         }
         if tr.loop_track { cmd = cmd + " -stream_loop -1" }
         cmd = cmd + " -i \"" + apath + "\""
         i = i + 1
     }
-    let mut fc = ""
-    let mut mix_ins = ""
-    let mut k: i64 = 0
+    let fc = ""
+    let mix_ins = ""
+    let k: i64 = 0
     while k < nt {
-        let tr = tracks.get(k)
-        let idx = to_string(k + 1)
-        let ms = to_string(to_i64(f_round(f_max(0.0, tr.start_sec) * 1000.0)))
-        let vol = f64_to_str(tr.volume)
-        let lbl = "[a" + idx + "]"
+        const tr = tracks.get(k)
+        const idx = to_string(k + 1)
+        const ms = to_string(to_i64(f_round(f_max(0.0, tr.start_sec) * 1000.0)))
+        const vol = f64_to_str(tr.volume)
+        const lbl = "[a" + idx + "]"
         if k > 0 { fc = fc + ";" }
-        let mut chain = "[" + idx + ":a]"
+        let chain = "[" + idx + ":a]"
         if tr.trim_start > 0.0 || tr.trim_end > 0.0 {
             chain = chain + "atrim=start=" + f64_to_str(tr.trim_start)
             if tr.trim_end > tr.trim_start { chain = chain + ":end=" + f64_to_str(tr.trim_end) }
@@ -78,8 +78,8 @@ fn build_audio_mux_cmd(video_in: string, is_concat: bool, tracks: List<AudioTrac
     return cmd + " -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart \"" + out_path + "\""
 }
 
-fn pad6(n: i64) -> string {
-    let s = to_string(n)
+function pad6(n: i64): string {
+    const s = to_string(n)
     if n < 10 { return "00000" + s }
     if n < 100 { return "0000" + s }
     if n < 1000 { return "000" + s }
@@ -90,22 +90,22 @@ fn pad6(n: i64) -> string {
 
 /// Render a contiguous range of frames `[f_start, f_end)` into `out_path` (either single-process or as a `piece` worker).
 /// Runs with `quiet_js = true` because `run_render` already reports unique JS errors once before dispatching chunks.
-export fn render_range(o: RenderOpts, f_start: i64, f_end: i64, out_path: string, enc_threads: i64) -> i64 needs { Fs, Process, Stdio, Clock } {
-    let mut p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, true)
+export function render_range(o: RenderOpts, f_start: i64, f_end: i64, out_path: string, enc_threads: i64): i64 needs { Fs, Process, Stdio, Clock } {
+    const p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, true)
     p.alpha_bg = o.alpha
-    let w = p.width
-    let h = p.height
-    let fps = p.fps
-    let buf = create(w, h)
-    let mut fcache = cache_new(w, h)
+    const w = p.width
+    const h = p.height
+    const fps = p.fps
+    const buf = create(w, h)
+    let fcache = cache_new(w, h)
 
     // Mode A: PNG sequence
     if eq(o.format, "png-sequence") {
         mkdir_p(out_path)
-        let mut fi = f_start
+        let fi = f_start
         while fi < f_end {
-            let t = to_f64(fi) / to_f64(fps)
-            let sc = page_scene_at(p, t)
+            const t = to_f64(fi) / to_f64(fps)
+            const sc = page_scene_at(p, t)
             if !cache_can_reuse(fcache, sc) {
                 execute_scene(buf, sc)
                 fcache = cache_record_drawn(fcache, sc)
@@ -122,11 +122,11 @@ export fn render_range(o: RenderOpts, f_start: i64, f_end: i64, out_path: string
 
     // Mode B: Pure-Arca zero-FFmpeg H.264 Baseline MP4 (`--native`)
     if o.native_h264 && eq(o.format, "mp4") {
-        let enc = mp4_create(w, h, fps)
-        let mut fi = f_start
+        const enc = mp4_create(w, h, fps)
+        let fi = f_start
         while fi < f_end {
-            let t = to_f64(fi) / to_f64(fps)
-            let sc = page_scene_at(p, t)
+            const t = to_f64(fi) / to_f64(fps)
+            const sc = page_scene_at(p, t)
             if !cache_can_reuse(fcache, sc) {
                 execute_scene(buf, sc)
                 fcache = cache_record_drawn(fcache, sc)
@@ -136,25 +136,25 @@ export fn render_range(o: RenderOpts, f_start: i64, f_end: i64, out_path: string
             mp4_push_frame(enc, buf)
             fi = fi + 1
         }
-        let ok = mp4_finish(enc, out_path)
+        const ok = mp4_finish(enc, out_path)
         destroy(buf)
         page_close(p)
         return if ok { 0 } else { 1 }
     }
 
     // Mode C: Direct NEON YUV420p stdin pipe to FFmpeg (`mp4`, `webm`, `mov`, `gif`)
-    let ff_cmd = build_ffmpeg_pipe_cmd(o, w, h, fps, out_path, enc_threads)
-    let pipe = pipe_open(ff_cmd)
+    const ff_cmd = build_ffmpeg_pipe_cmd(o, w, h, fps, out_path, enc_threads)
+    const pipe = pipe_open(ff_cmd)
     if pipe <= 0 {
         destroy(buf)
         page_close(p)
         return 1
     }
 
-    let mut fi = f_start
+    let fi = f_start
     while fi < f_end {
-        let t = to_f64(fi) / to_f64(fps)
-        let sc = page_scene_at(p, t)
+        const t = to_f64(fi) / to_f64(fps)
+        const sc = page_scene_at(p, t)
         if !cache_can_reuse(fcache, sc) {
             execute_scene(buf, sc)
             fcache = cache_record_drawn(fcache, sc)
@@ -175,28 +175,28 @@ export fn render_range(o: RenderOpts, f_start: i64, f_end: i64, out_path: string
     return rc
 }
 
-fn run_batch(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
-    let raw = read_text(o.batch_file)
+function run_batch(o: RenderOpts): i64 needs { Fs, Process, Stdio, Clock } {
+    const raw = read_text(o.batch_file)
     if is_empty(raw) {
         println("error: batch file empty or not found: " + o.batch_file)
         return 1
     }
-    let exe = self_exe()
-    let lines = split_count(raw, "\n")
-    let mut i: i64 = 0
-    let mut ran: i64 = 0
-    let mut failed: i64 = 0
+    const exe = self_exe()
+    const lines = split_count(raw, "\n")
+    let i: i64 = 0
+    let ran: i64 = 0
+    let failed: i64 = 0
     while i < lines {
-        let ln = trim(split(raw, "\n", i))
+        const ln = trim(split(raw, "\n", i))
         if !is_empty(ln) && starts_with(ln, "{") {
-            let op = find(ln, "\"output\"")
-            let mut out_f = "batch_" + to_string(ran) + "." + o.format
+            const op = find(ln, "\"output\"")
+            let out_f = "batch_" + to_string(ran) + "." + o.format
             if op >= 0 {
-                let col = find(slice(ln, op + 8), ":")
+                const col = find(slice(ln, op + 8), ":")
                 if col >= 0 {
-                    let after = trim(slice(ln, op + 8 + col + 1))
+                    const after = trim(slice(ln, op + 8 + col + 1))
                     if starts_with(after, "\"") {
-                        let eq_q = find(slice(after, 1), "\"")
+                        const eq_q = find(slice(after, 1), "\"")
                         if eq_q > 0 { out_f = sub(after, 1, 1 + eq_q) }
                     }
                 }
@@ -214,7 +214,7 @@ fn run_batch(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
 
 /// Top-level `render` orchestrator: decides between fast single-process render and
 /// multi-core parallel `rota` chunk rendering + `shelf` incremental piece cache!
-export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
+export function run_render(o: RenderOpts): i64 needs { Fs, Process, Stdio, Clock } {
     if is_empty(o.input) {
         println("error: missing input HTML/SVG/JSON file or folder. Run 'arcamotion render --help'.")
         return 1
@@ -222,44 +222,44 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
     if !is_empty(o.batch_file) {
         return run_batch(o)
     }
-    let html_check = resolve_html_path(o.input)
+    const html_check = resolve_html_path(o.input)
     if file_size(html_check) < 0 {
         println("error: composition not found: " + html_check)
         return 1
     }
-    let t0 = monotonic_ms()
-    let p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, o.quiet || o.as_json)
+    const t0 = monotonic_ms()
+    const p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, o.quiet || o.as_json)
     // Probe initial seek once in the parent so boot & seek JS errors report once (never duplicated across chunk workers)
     page_seek_js(p, o.start_sec)
-    let w = p.width
-    let h = p.height
-    let fps = p.fps
-    let dur = if o.has_end && o.end_sec > o.start_sec { o.end_sec - o.start_sec } else { p.duration - o.start_sec }
-    let f_start = to_i64(f_round(o.start_sec * to_f64(fps)))
-    let total_frames = to_i64(f_round(f_max(0.05, dur) * to_f64(fps)))
-    let f_end = f_start + total_frames
-    let audio_tracks = discover_audio_tracks(p.doc)
-    let base_dir = p.doc.base_dir
+    const w = p.width
+    const h = p.height
+    const fps = p.fps
+    const dur = if o.has_end && o.end_sec > o.start_sec { o.end_sec - o.start_sec } else { p.duration - o.start_sec }
+    const f_start = to_i64(f_round(o.start_sec * to_f64(fps)))
+    const total_frames = to_i64(f_round(f_max(0.05, dur) * to_f64(fps)))
+    const f_end = f_start + total_frames
+    const audio_tracks = discover_audio_tracks(p.doc)
+    const base_dir = p.doc.base_dir
 
-    let can_parallel = (eq(o.format, "mp4") || eq(o.format, "webm") || eq(o.format, "mov"))
+    const can_parallel = (eq(o.format, "mp4") || eq(o.format, "webm") || eq(o.format, "mov"))
         && !o.native_h264
         && (total_frames >= 60)
         && (o.workers > 1 || !o.no_cache)
 
     if !can_parallel {
         page_close(p)
-        let has_audio = audio_tracks.len() > 0 && eq(o.format, "mp4") && !o.native_h264
-        let vid_target = if has_audio { o.output + ".vid_tmp.mp4" } else { o.output }
-        let mut rc = render_range(o, f_start, f_end, vid_target, o.workers)
+        const has_audio = audio_tracks.len() > 0 && eq(o.format, "mp4") && !o.native_h264
+        const vid_target = if has_audio { o.output + ".vid_tmp.mp4" } else { o.output }
+        let rc = render_range(o, f_start, f_end, vid_target, o.workers)
         if rc == 0 && has_audio {
-            let sdir_tmp = shelf_dir(base_dir)
-            let mux_cmd = build_audio_mux_cmd(vid_target, false, audio_tracks, base_dir, o.output, sdir_tmp)
+            const sdir_tmp = shelf_dir(base_dir)
+            const mux_cmd = build_audio_mux_cmd(vid_target, false, audio_tracks, base_dir, o.output, sdir_tmp)
             rc = exec_status(mux_cmd)
-            let _rm = exec_status("rm -f \"" + vid_target + "\"")
+            const _rm = exec_status("rm -f \"" + vid_target + "\"")
         }
-        let dt = monotonic_ms() - t0
-        let fsz = file_size(o.output)
-        let actual_fps = if dt > 0 { to_f64(total_frames) * 1000.0 / to_f64(dt) } else { 0.0 }
+        const dt = monotonic_ms() - t0
+        const fsz = file_size(o.output)
+        const actual_fps = if dt > 0 { to_f64(total_frames) * 1000.0 / to_f64(dt) } else { 0.0 }
         if !o.quiet {
             if o.as_json {
                 println("{\"ok\":" + (if rc == 0 { "true" } else { "false" }) + ",\"output\":\"" + o.output + "\",\"width\":" + to_string(w) + ",\"height\":" + to_string(h) + ",\"frames\":" + to_string(total_frames) + ",\"ms\":" + to_string(dt) + ",\"fps\":" + f64_to_str(actual_fps) + ",\"bytes\":" + to_string(fsz) + ",\"cached_chunks\":0,\"total_chunks\":1}")
@@ -272,29 +272,29 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
 
     // Multi-core chunked `rota` + `shelf` incremental cache!
     // Use at least `o.workers` chunks so every CPU core stays saturated, and cap chunk size at 2s for fast incremental redraws.
-    let by_workers = (total_frames + o.workers - 1) / o.workers
-    let two_sec = fps * 2
-    let target_chunk_frames = if by_workers < two_sec { by_workers } else { two_sec }
-    let chunk_frames = if target_chunk_frames < 24 { 24 } else { target_chunk_frames }
-    let sdir = shelf_dir(p.doc.base_dir)
-    let ext = o.format
+    const by_workers = (total_frames + o.workers - 1) / o.workers
+    const two_sec = fps * 2
+    const target_chunk_frames = if by_workers < two_sec { by_workers } else { two_sec }
+    const chunk_frames = if target_chunk_frames < 24 { 24 } else { target_chunk_frames }
+    const sdir = shelf_dir(p.doc.base_dir)
+    const ext = o.format
 
-    let chunk_names = List<string>.new()
-    let dirty_starts = List<i64>.new()
-    let dirty_ends = List<i64>.new()
-    let dirty_paths = List<string>.new()
+    const chunk_names = List<string>.new()
+    const dirty_starts = List<i64>.new()
+    const dirty_ends = List<i64>.new()
+    const dirty_paths = List<string>.new()
 
-    let mut cur = f_start
-    let mut cidx: i64 = 0
-    let mut cached_chunks: i64 = 0
+    let cur = f_start
+    let cidx: i64 = 0
+    let cached_chunks: i64 = 0
     while cur < f_end {
-        let cend = if cur + chunk_frames < f_end { cur + chunk_frames } else { f_end }
-        let cname = if !o.no_cache {
+        const cend = if cur + chunk_frames < f_end { cur + chunk_frames } else { f_end }
+        const cname = if !o.no_cache {
             chunk_cache_key(p, cur, cend, o.quality + "_" + o.codec + "_" + o.raster_backend, o.crf, ext)
         } else {
             "tmp_chunk_" + to_string(t0) + "_" + to_string(cidx) + "." + ext
         }
-        let cpath = sdir + "/" + cname
+        const cpath = sdir + "/" + cname
         chunk_names.push(cname)
         if !o.no_cache && shelf_has(cpath) {
             cached_chunks = cached_chunks + 1
@@ -309,16 +309,16 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
     page_close(p)
 
     // Spawn parallel worker processes (bounded to `o.workers` concurrent processes)
-    let ndirty = dirty_paths.len()
-    let exe = self_exe()
-    let mut next_job: i64 = 0
-    let mut failed: i64 = 0
+    const ndirty = dirty_paths.len()
+    const exe = self_exe()
+    let next_job: i64 = 0
+    let failed: i64 = 0
     while next_job < ndirty {
-        let batch_end = if next_job + o.workers < ndirty { next_job + o.workers } else { ndirty }
-        let pids = List<i64>.new()
-        let mut j = next_job
+        const batch_end = if next_job + o.workers < ndirty { next_job + o.workers } else { ndirty }
+        const pids = List<i64>.new()
+        let j = next_job
         while j < batch_end {
-            let mut cmd = "\"" + exe + "\" piece \"" + o.input + "\" -o \"" + dirty_paths.get(j) + "\""
+            let cmd = "\"" + exe + "\" piece \"" + o.input + "\" -o \"" + dirty_paths.get(j) + "\""
                 + " --piece-start " + to_string(dirty_starts.get(j))
                 + " --piece-end " + to_string(dirty_ends.get(j))
                 + " -f " + to_string(fps)
@@ -330,11 +330,11 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
             if o.crf >= 0 { cmd = cmd + " --crf " + to_string(o.crf) }
             if o.alpha { cmd = cmd + " --alpha" }
             if !is_empty(o.vars_json) { cmd = cmd + " --variables '" + o.vars_json + "'" }
-            let pid = spawn_worker(cmd)
+            const pid = spawn_worker(cmd)
             pids.push(pid)
             j = j + 1
         }
-        let mut wi: i64 = 0
+        let wi: i64 = 0
         while wi < pids.len() {
             let rc = wait_worker(pids.get(wi))
             if rc != 0 { failed = failed + 1 }
@@ -349,33 +349,33 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
     }
 
     // Stream-copy concat all chunks into final output (zero re-encode!)
-    let list_path = sdir + "/concat_" + to_string(t0) + ".txt"
-    let mut list_body = ""
-    let mut ci: i64 = 0
+    const list_path = sdir + "/concat_" + to_string(t0) + ".txt"
+    let list_body = ""
+    let ci: i64 = 0
     while ci < chunk_names.len() {
         list_body = list_body + "file '" + chunk_names.get(ci) + "'\n"
         ci = ci + 1
     }
     write_text(list_path, list_body)
-    let concat_cmd = if audio_tracks.len() > 0 && eq(o.format, "mp4") {
+    const concat_cmd = if audio_tracks.len() > 0 && eq(o.format, "mp4") {
         build_audio_mux_cmd(list_path, true, audio_tracks, base_dir, o.output, sdir)
     } else {
         "ffmpeg -y -loglevel error -f concat -safe 0 -i \"" + list_path + "\" -c copy -movflags +faststart \"" + o.output + "\""
     }
     let rc = exec_status(concat_cmd)
     // Clean up temporary concat list (and temporary chunks when --no-cache was used)
-    let _rm_list = exec_status("rm -f \"" + list_path + "\"")
+    const _rm_list = exec_status("rm -f \"" + list_path + "\"")
     if o.no_cache {
-        let mut ti: i64 = 0
+        let ti: i64 = 0
         while ti < dirty_paths.len() {
-            let _rm_tmp = exec_status("rm -f \"" + dirty_paths.get(ti) + "\"")
+            const _rm_tmp = exec_status("rm -f \"" + dirty_paths.get(ti) + "\"")
             ti = ti + 1
         }
     }
 
-    let dt = monotonic_ms() - t0
-    let fsz = file_size(o.output)
-    let actual_fps = if dt > 0 { to_f64(total_frames) * 1000.0 / to_f64(dt) } else { 0.0 }
+    const dt = monotonic_ms() - t0
+    const fsz = file_size(o.output)
+    const actual_fps = if dt > 0 { to_f64(total_frames) * 1000.0 / to_f64(dt) } else { 0.0 }
     if !o.quiet {
         if o.as_json {
             println("{\"ok\":" + (if rc == 0 { "true" } else { "false" }) + ",\"output\":\"" + o.output + "\",\"width\":" + to_string(w) + ",\"height\":" + to_string(h) + ",\"frames\":" + to_string(total_frames) + ",\"ms\":" + to_string(dt) + ",\"fps\":" + f64_to_str(actual_fps) + ",\"bytes\":" + to_string(fsz) + ",\"cached_chunks\":" + to_string(cached_chunks) + ",\"total_chunks\":" + to_string(chunk_names.len()) + "}")
@@ -390,58 +390,58 @@ export fn run_render(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
 }
 
 /// `arcamotion piece ...` worker entrypoint.
-export fn run_piece(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
+export function run_piece(o: RenderOpts): i64 needs { Fs, Process, Stdio, Clock } {
     return render_range(o, o.piece_start, o.piece_end, o.output, 1)
 }
 
 /// `arcamotion check <page.html> [--json]` layout, CSS & asset auditor.
-export fn run_check(o: RenderOpts) -> i64 needs { Fs, Stdio } {
+export function run_check(o: RenderOpts): i64 needs { Fs, Stdio } {
     if is_empty(o.input) {
         println("error: missing input HTML file or folder. Run 'arcamotion check --help'.")
         return 1
     }
-    let html_check = resolve_html_path(o.input)
+    const html_check = resolve_html_path(o.input)
     if file_size(html_check) < 0 {
         println("error: composition not found: " + html_check)
         return 1
     }
-    let p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, true)
+    const p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, true)
     page_seek_js(p, o.start_sec)
-    let vw = to_f64(p.width)
-    let vh = to_f64(p.height)
-    let styles = compute_frame_styles(p.doc, p.sheet, p.base_styles, o.start_sec, vw, vh)
-    let boxes = compute_layout(p.doc, styles, vw, vh)
-    let issues = audit_layout(p.doc, p.sheet, styles, boxes, vw, vh)
+    const vw = to_f64(p.width)
+    const vh = to_f64(p.height)
+    const styles = compute_frame_styles(p.doc, p.sheet, p.base_styles, o.start_sec, vw, vh)
+    const boxes = compute_layout(p.doc, styles, vw, vh)
+    const issues = audit_layout(p.doc, p.sheet, styles, boxes, vw, vh)
     audit_js_errors(p.js_errors, issues)
-    let ok = print_audit(issues, o.as_json)
+    const ok = print_audit(issues, o.as_json)
     page_close(p)
     return if ok { 0 } else { 1 }
 }
 
 /// `arcamotion snapshot <page.html> --at 0,1,2 [-o prefix]` still PNG exporter.
-export fn run_snapshot(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock } {
+export function run_snapshot(o: RenderOpts): i64 needs { Fs, Process, Stdio, Clock } {
     if is_empty(o.input) {
         println("error: missing input HTML file or folder. Run 'arcamotion snapshot --help'.")
         return 1
     }
-    let html_check = resolve_html_path(o.input)
+    const html_check = resolve_html_path(o.input)
     if file_size(html_check) < 0 {
         println("error: composition not found: " + html_check)
         return 1
     }
-    let t0 = monotonic_ms()
-    let p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, o.quiet || o.as_json)
+    const t0 = monotonic_ms()
+    const p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, o.quiet || o.as_json)
     // Probe initial seek once in the parent so boot & seek JS errors report once (never duplicated across chunk workers)
     page_seek_js(p, o.start_sec)
-    let buf = create(p.width, p.height)
-    let out_base = if is_empty(o.output) { "/tmp/arcamotion-snap" } else { o.output }
-    let cnt = split_count(o.at_list, ",")
-    let mut i: i64 = 0
+    const buf = create(p.width, p.height)
+    const out_base = if is_empty(o.output) { "/tmp/arcamotion-snap" } else { o.output }
+    const cnt = split_count(o.at_list, ",")
+    let i: i64 = 0
     while i < cnt {
-        let t = parse_f64(trim(split(o.at_list, ",", i)))
-        let sc = page_scene_at(p, t)
+        const t = parse_f64(trim(split(o.at_list, ",", i)))
+        const sc = page_scene_at(p, t)
         execute_scene(buf, sc)
-        let dest = if cnt == 1 && ends_with(out_base, ".png") {
+        const dest = if cnt == 1 && ends_with(out_base, ".png") {
             out_base
         } else {
             out_base + "-" + to_string(i) + ".png"
@@ -455,7 +455,7 @@ export fn run_snapshot(o: RenderOpts) -> i64 needs { Fs, Process, Stdio, Clock }
     destroy(buf)
     page_close(p)
     if !o.quiet {
-        let dt = monotonic_ms() - t0
+        const dt = monotonic_ms() - t0
         println("Wrote " + to_string(cnt) + " snapshot(s) in " + to_string(dt) + " ms")
     }
     return 0

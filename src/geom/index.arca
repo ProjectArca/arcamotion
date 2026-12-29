@@ -26,25 +26,25 @@ export struct Mat2D {
     ty: f64
 }
 
-export fn mat_identity() -> Mat2D {
+export function mat_identity(): Mat2D {
     return Mat2D { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 }
 }
 
-export fn mat_translate(tx: f64, ty: f64) -> Mat2D {
+export function mat_translate(tx: f64, ty: f64): Mat2D {
     return Mat2D { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: tx, ty: ty }
 }
 
-export fn mat_scale(sx: f64, sy: f64) -> Mat2D {
+export function mat_scale(sx: f64, sy: f64): Mat2D {
     return Mat2D { a: sx, b: 0.0, c: 0.0, d: sy, tx: 0.0, ty: 0.0 }
 }
 
-export fn mat_rotate(rad: f64) -> Mat2D {
-    let cs = f_cos(rad)
-    let sn = f_sin(rad)
+export function mat_rotate(rad: f64): Mat2D {
+    const cs = f_cos(rad)
+    const sn = f_sin(rad)
     return Mat2D { a: cs, b: sn, c: 0.0 - sn, d: cs, tx: 0.0, ty: 0.0 }
 }
 
-export fn mat_mul(m1: Mat2D, m2: Mat2D) -> Mat2D {
+export function mat_mul(m1: Mat2D, m2: Mat2D): Mat2D {
     return Mat2D {
         a: m1.a * m2.a + m1.c * m2.b,
         b: m1.b * m2.a + m1.d * m2.b,
@@ -55,83 +55,83 @@ export fn mat_mul(m1: Mat2D, m2: Mat2D) -> Mat2D {
     }
 }
 
-export fn rgba_pack(r: i64, g: i64, b: i64, a: i64) -> i64 {
-    let rr = clamp_byte(r)
-    let gg = clamp_byte(g)
-    let bb = clamp_byte(b)
-    let aa = clamp_byte(a)
+export function rgba_pack(r: i64, g: i64, b: i64, a: i64): i64 {
+    const rr = clamp_byte(r)
+    const gg = clamp_byte(g)
+    const bb = clamp_byte(b)
+    const aa = clamp_byte(a)
     return (rr << 24) | (gg << 16) | (bb << 8) | aa
 }
 
-export fn rgba_with_alpha(rgba: i64, alpha: f64) -> i64 {
-    let base_a = rgba & 255
-    let na = clamp_byte(to_i64(f_round(to_f64(base_a) * f_clamp(alpha, 0.0, 1.0))))
+export function rgba_with_alpha(rgba: i64, alpha: f64): i64 {
+    const base_a = rgba & 255
+    const na = clamp_byte(to_i64(f_round(to_f64(base_a) * f_clamp(alpha, 0.0, 1.0))))
     return (rgba & (255 << 24 | 255 << 16 | 255 << 8)) | na
 }
 
-export fn clamp_byte(v: i64) -> i64 {
+export function clamp_byte(v: i64): i64 {
     if v < 0 { return 0 }
     if v > 255 { return 255 }
     return v
 }
 
-export fn lerp(a: f64, b: f64, t: f64) -> f64 {
+export function lerp(a: f64, b: f64, t: f64): f64 {
     return a + (b - a) * t
 }
 
-export fn lerp_rgba(c0: i64, c1: i64, t: f64) -> i64 {
-    let ct = f_clamp(t, 0.0, 1.0)
-    let r0 = (c0 >> 24) & 255
-    let g0 = (c0 >> 16) & 255
-    let b0 = (c0 >> 8) & 255
-    let a0 = c0 & 255
-    let r1 = (c1 >> 24) & 255
-    let g1 = (c1 >> 16) & 255
-    let b1 = (c1 >> 8) & 255
-    let a1 = c1 & 255
-    let r = to_i64(f_round(lerp(to_f64(r0), to_f64(r1), ct)))
-    let g = to_i64(f_round(lerp(to_f64(g0), to_f64(g1), ct)))
-    let b = to_i64(f_round(lerp(to_f64(b0), to_f64(b1), ct)))
+export function lerp_rgba(c0: i64, c1: i64, t: f64): i64 {
+    const ct = f_clamp(t, 0.0, 1.0)
+    const r0 = (c0 >> 24) & 255
+    const g0 = (c0 >> 16) & 255
+    const b0 = (c0 >> 8) & 255
+    const a0 = c0 & 255
+    const r1 = (c1 >> 24) & 255
+    const g1 = (c1 >> 16) & 255
+    const b1 = (c1 >> 8) & 255
+    const a1 = c1 & 255
+    const r = to_i64(f_round(lerp(to_f64(r0), to_f64(r1), ct)))
+    const g = to_i64(f_round(lerp(to_f64(g0), to_f64(g1), ct)))
+    const b = to_i64(f_round(lerp(to_f64(b0), to_f64(b1), ct)))
     let a = to_i64(f_round(lerp(to_f64(a0), to_f64(a1), ct)))
     return rgba_pack(r, g, b, a)
 }
 
 /// Cubic Bezier easing evaluator (CSS `cubic-bezier(x1, y1, x2, y2)`).
-export fn cubic_bezier(t: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
+export function cubic_bezier(t: f64, x1: f64, y1: f64, x2: f64, y2: f64): f64 {
     if t <= 0.0 { return 0.0 }
     if t >= 1.0 { return 1.0 }
-    let mut u = t
-    let mut i: i64 = 0
+    let u = t
+    let i: i64 = 0
     while i < 6 {
-        let mu = 1.0 - u
-        let x = 3.0 * mu * mu * u * x1 + 3.0 * mu * u * u * x2 + u * u * u
-        let dx = 3.0 * mu * mu * x1 + 6.0 * mu * u * (x2 - x1) + 3.0 * u * u * (1.0 - x2)
+        const mu = 1.0 - u
+        const x = 3.0 * mu * mu * u * x1 + 3.0 * mu * u * u * x2 + u * u * u
+        const dx = 3.0 * mu * mu * x1 + 6.0 * mu * u * (x2 - x1) + 3.0 * u * u * (1.0 - x2)
         if f_abs(dx) < 0.000001 { break }
         u = f_clamp(u - (x - t) / dx, 0.0, 1.0)
         i = i + 1
     }
-    let mu = 1.0 - u
+    const mu = 1.0 - u
     return 3.0 * mu * mu * u * y1 + 3.0 * mu * u * u * y2 + u * u * u
 }
 
-export fn ease_eval(name: string, t: f64) -> f64 {
-    let ct = f_clamp(t, 0.0, 1.0)
+export function ease_eval(name: string, t: f64): f64 {
+    const ct = f_clamp(t, 0.0, 1.0)
     if eq(name, "linear") { return ct }
     if eq(name, "ease-in") { return cubic_bezier(ct, 0.42, 0.0, 1.0, 1.0) }
     if eq(name, "ease-out") { return cubic_bezier(ct, 0.0, 0.0, 0.58, 1.0) }
     if eq(name, "ease-in-out") { return cubic_bezier(ct, 0.42, 0.0, 0.58, 1.0) }
     if starts_with(name, "cubic-bezier(") {
         let inner = sub(name, 13, len(name) - 1)
-        let x1 = parse_f64(trim(split(inner, ",", 0)))
-        let y1 = parse_f64(trim(split(inner, ",", 1)))
-        let x2 = parse_f64(trim(split(inner, ",", 2)))
-        let y2 = parse_f64(trim(split(inner, ",", 3)))
+        const x1 = parse_f64(trim(split(inner, ",", 0)))
+        const y1 = parse_f64(trim(split(inner, ",", 1)))
+        const x2 = parse_f64(trim(split(inner, ",", 2)))
+        const y2 = parse_f64(trim(split(inner, ",", 3)))
         return cubic_bezier(ct, x1, y1, x2, y2)
     }
     return cubic_bezier(ct, 0.25, 0.1, 0.25, 1.0)
 }
 
-fn hex_nibble(ch: string) -> i64 {
+function hex_nibble(ch: string): i64 {
     if eq(ch, "0") { return 0 }
     if eq(ch, "1") { return 1 }
     if eq(ch, "2") { return 2 }
@@ -151,30 +151,30 @@ fn hex_nibble(ch: string) -> i64 {
     return 0
 }
 
-fn hex_byte(s: string, pos: i64) -> i64 {
-    let hi = hex_nibble(sub(s, pos, pos + 1))
-    let lo = hex_nibble(sub(s, pos + 1, pos + 2))
+function hex_byte(s: string, pos: i64): i64 {
+    const hi = hex_nibble(sub(s, pos, pos + 1))
+    const lo = hex_nibble(sub(s, pos + 1, pos + 2))
     return (hi << 4) | lo
 }
 
 /// Parse CSS color (`#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(...)`, `rgba(...)`, named colors) -> 0xRRGGBBAA.
 /// Returns -1 when transparent/none/unparseable.
-export fn parse_color(raw: string) -> i64 {
-    let s = lower(trim(raw))
+export function parse_color(raw: string): i64 {
+    const s = lower(trim(raw))
     if is_empty(s) || eq(s, "none") || eq(s, "transparent") { return 0 }
     if starts_with(s, "#") {
-        let h = slice(s, 1)
-        let n = len(h)
+        const h = slice(s, 1)
+        const n = len(h)
         if n == 3 {
-            let r = hex_nibble(sub(h, 0, 1)) * 17
-            let g = hex_nibble(sub(h, 1, 2)) * 17
-            let b = hex_nibble(sub(h, 2, 3)) * 17
+            const r = hex_nibble(sub(h, 0, 1)) * 17
+            const g = hex_nibble(sub(h, 1, 2)) * 17
+            const b = hex_nibble(sub(h, 2, 3)) * 17
             return rgba_pack(r, g, b, 255)
         }
         if n == 4 {
-            let r = hex_nibble(sub(h, 0, 1)) * 17
-            let g = hex_nibble(sub(h, 1, 2)) * 17
-            let b = hex_nibble(sub(h, 2, 3)) * 17
+            const r = hex_nibble(sub(h, 0, 1)) * 17
+            const g = hex_nibble(sub(h, 1, 2)) * 17
+            const b = hex_nibble(sub(h, 2, 3)) * 17
             let a = hex_nibble(sub(h, 3, 4)) * 17
             return rgba_pack(r, g, b, a)
         }
@@ -187,23 +187,23 @@ export fn parse_color(raw: string) -> i64 {
         return 0
     }
     if starts_with(s, "rgba(") || starts_with(s, "rgb(") {
-        let lp = find(s, "(")
-        let rp = rfind(s, ")")
+        const lp = find(s, "(")
+        const rp = rfind(s, ")")
         if lp < 0 || rp <= lp { return 0 }
-        let mut inner = trim(sub(s, lp + 1, rp))
+        let inner = trim(sub(s, lp + 1, rp))
         inner = replace(inner, "/", ",")
-        let cnt = split_count(inner, ",")
+        const cnt = split_count(inner, ",")
         if cnt >= 3 {
-            let r = to_i64(f_round(parse_f64(trim(split(inner, ",", 0)))))
-            let g = to_i64(f_round(parse_f64(trim(split(inner, ",", 1)))))
-            let b = to_i64(f_round(parse_f64(trim(split(inner, ",", 2)))))
-            let mut a: i64 = 255
+            const r = to_i64(f_round(parse_f64(trim(split(inner, ",", 0)))))
+            const g = to_i64(f_round(parse_f64(trim(split(inner, ",", 1)))))
+            const b = to_i64(f_round(parse_f64(trim(split(inner, ",", 2)))))
+            let a: i64 = 255
             if cnt >= 4 {
-                let a_raw = trim(split(inner, ",", 3))
+                const a_raw = trim(split(inner, ",", 3))
                 if ends_with(a_raw, "%") {
                     a = to_i64(f_round(parse_f64(a_raw) * 2.55))
                 } else {
-                    let af = parse_f64(a_raw)
+                    const af = parse_f64(a_raw)
                     if af <= 1.0 { a = to_i64(f_round(af * 255.0)) } else { a = to_i64(f_round(af)) }
                 }
             }
@@ -235,12 +235,12 @@ export fn parse_color(raw: string) -> i64 {
 }
 
 /// Convert packed 0xRRGGBBAA to lowercase 8-char hex string (for gradient stops).
-export fn rgba_to_hex(rgba: i64) -> string {
-    let hex_chars = "0123456789abcdef"
-    let mut out = ""
-    let mut shift: i64 = 28
+export function rgba_to_hex(rgba: i64): string {
+    const hex_chars = "0123456789abcdef"
+    let out = ""
+    let shift: i64 = 28
     while shift >= 0 {
-        let nib = (rgba >> shift) & 15
+        const nib = (rgba >> shift) & 15
         out = out + sub(hex_chars, nib, nib + 1)
         shift = shift - 4
     }

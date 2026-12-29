@@ -15,12 +15,12 @@ struct BitWriter {
     bit_pos: i64
 }
 
-fn bw_new() -> BitWriter needs { Stdio } {
+function bw_new(): BitWriter needs { Stdio } {
     return BitWriter { buf: bin_create(), cur_byte: 0, bit_pos: 0 }
 }
 
-fn bw_put_bit(bw: BitWriter, bit: i64) -> BitWriter needs { Stdio } {
-    let mut out = bw
+function bw_put_bit(bw: BitWriter, bit: i64): BitWriter needs { Stdio } {
+    let out = bw
     out.cur_byte = (out.cur_byte << 1) | (bit & 1)
     out.bit_pos = out.bit_pos + 1
     if out.bit_pos == 8 {
@@ -31,9 +31,9 @@ fn bw_put_bit(bw: BitWriter, bit: i64) -> BitWriter needs { Stdio } {
     return out
 }
 
-fn bw_put_bits(bw: BitWriter, val: i64, nbits: i64) -> BitWriter needs { Stdio } {
-    let mut out = bw
-    let mut i = nbits - 1
+function bw_put_bits(bw: BitWriter, val: i64, nbits: i64): BitWriter needs { Stdio } {
+    let out = bw
+    let i = nbits - 1
     while i >= 0 {
         out = bw_put_bit(out, (val >> i) & 1)
         i = i - 1
@@ -41,16 +41,16 @@ fn bw_put_bits(bw: BitWriter, val: i64, nbits: i64) -> BitWriter needs { Stdio }
     return out
 }
 
-fn bw_put_ue(bw: BitWriter, val: i64) -> BitWriter needs { Stdio } {
-    let code_num = val + 1
-    let mut bits: i64 = 0
-    let mut tmp = code_num
+function bw_put_ue(bw: BitWriter, val: i64): BitWriter needs { Stdio } {
+    const code_num = val + 1
+    let bits: i64 = 0
+    let tmp = code_num
     while tmp > 1 {
         tmp = tmp >> 1
         bits = bits + 1
     }
-    let mut out = bw
-    let mut i: i64 = 0
+    let out = bw
+    let i: i64 = 0
     while i < bits {
         out = bw_put_bit(out, 0)
         i = i + 1
@@ -59,29 +59,29 @@ fn bw_put_ue(bw: BitWriter, val: i64) -> BitWriter needs { Stdio } {
     return out
 }
 
-fn bw_put_se(bw: BitWriter, val: i64) -> BitWriter needs { Stdio } {
-    let code = if val <= 0 { (0 - val) * 2 } else { val * 2 - 1 }
+function bw_put_se(bw: BitWriter, val: i64): BitWriter needs { Stdio } {
+    const code = if val <= 0 { (0 - val) * 2 } else { val * 2 - 1 }
     return bw_put_ue(bw, code)
 }
 
-fn bw_align_zero(bw: BitWriter) -> BitWriter needs { Stdio } {
-    let mut out = bw
+function bw_align_zero(bw: BitWriter): BitWriter needs { Stdio } {
+    let out = bw
     while out.bit_pos != 0 {
         out = bw_put_bit(out, 0)
     }
     return out
 }
 
-fn bw_rbsp_trailing(bw: BitWriter) -> BitWriter needs { Stdio } {
-    let mut out = bw_put_bit(bw, 1)
+function bw_rbsp_trailing(bw: BitWriter): BitWriter needs { Stdio } {
+    let out = bw_put_bit(bw, 1)
     return bw_align_zero(out)
 }
 
 /// Build H.264 Baseline Profile SPS NAL unit (without length prefix).
-fn build_sps_nal(w: i64, h: i64) -> i64 needs { Stdio } {
-    let mb_w = (w + 15) / 16
-    let mb_h = (h + 15) / 16
-    let mut bw = bw_new()
+function build_sps_nal(w: i64, h: i64): i64 needs { Stdio } {
+    const mb_w = (w + 15) / 16
+    const mb_h = (h + 15) / 16
+    let bw = bw_new()
     bw = bw_put_bits(bw, 103, 8) // 0x67 SPS NAL header
     bw = bw_put_bits(bw, 66, 8)  // profile_idc = 66 (Baseline)
     bw = bw_put_bits(bw, 192, 8) // constraint_set0_flag=1, constraint_set1_flag=1
@@ -95,8 +95,8 @@ fn build_sps_nal(w: i64, h: i64) -> i64 needs { Stdio } {
     bw = bw_put_ue(bw, mb_h - 1) // pic_height_in_map_units_minus1
     bw = bw_put_bit(bw, 1)       // frame_mbs_only_flag = 1
     bw = bw_put_bit(bw, 0)       // direct_8x8_inference_flag = 0
-    let crop_r = (mb_w * 16 - w) / 2
-    let crop_b = (mb_h * 16 - h) / 2
+    const crop_r = (mb_w * 16 - w) / 2
+    const crop_b = (mb_h * 16 - h) / 2
     if crop_r > 0 || crop_b > 0 {
         bw = bw_put_bit(bw, 1)   // frame_cropping_flag = 1
         bw = bw_put_ue(bw, 0)
@@ -112,8 +112,8 @@ fn build_sps_nal(w: i64, h: i64) -> i64 needs { Stdio } {
 }
 
 /// Build H.264 PPS NAL unit.
-fn build_pps_nal() -> i64 needs { Stdio } {
-    let mut bw = bw_new()
+function build_pps_nal(): i64 needs { Stdio } {
+    let bw = bw_new()
     bw = bw_put_bits(bw, 104, 8) // 0x68 PPS NAL header
     bw = bw_put_ue(bw, 0)        // pic_parameter_set_id = 0
     bw = bw_put_ue(bw, 0)        // seq_parameter_set_id = 0
@@ -134,17 +134,17 @@ fn build_pps_nal() -> i64 needs { Stdio } {
     return bw.buf
 }
 
-fn clamp_pcm(v: i64) -> i64 {
+function clamp_pcm(v: i64): i64 {
     if v < 16 { return 16 }
     if v > 235 { return 235 }
     return v
 }
 
 /// Encode one RGBA8 PixelBuf into an H.264 IDR slice NAL unit using lossless I_PCM macroblocks (zero external libs!).
-fn encode_idr_frame_nal(pixel_buf: i64, w: i64, h: i64, frame_idx: i64) -> i64 needs { Stdio } {
-    let mb_w = (w + 15) / 16
-    let mb_h = (h + 15) / 16
-    let mut bw = bw_new()
+function encode_idr_frame_nal(pixel_buf: i64, w: i64, h: i64, frame_idx: i64): i64 needs { Stdio } {
+    const mb_w = (w + 15) / 16
+    const mb_h = (h + 15) / 16
+    let bw = bw_new()
     bw = bw_put_bits(bw, 101, 8) // 0x65 IDR Slice NAL header
     bw = bw_put_ue(bw, 0)        // first_mb_in_slice = 0
     bw = bw_put_ue(bw, 7)        // slice_type = 7 (I slice)
@@ -155,26 +155,26 @@ fn encode_idr_frame_nal(pixel_buf: i64, w: i64, h: i64, frame_idx: i64) -> i64 n
     bw = bw_put_bit(bw, 0)       // long_term_reference_flag
     bw = bw_put_se(bw, 0)        // slice_qp_delta
 
-    let mut mby: i64 = 0
+    let mby: i64 = 0
     while mby < mb_h {
-        let mut mbx: i64 = 0
+        let mbx: i64 = 0
         while mbx < mb_w {
             bw = bw_put_ue(bw, 25) // mb_type = 25 (I_PCM)
             bw = bw_align_zero(bw)
             // 16x16 Luma Y samples
-            let mut dy: i64 = 0
+            let dy: i64 = 0
             while dy < 16 {
-                let py = mby * 16 + dy
-                let cy = if py < h { py } else { h - 1 }
-                let mut dx: i64 = 0
+                const py = mby * 16 + dy
+                const cy = if py < h { py } else { h - 1 }
+                let dx: i64 = 0
                 while dx < 16 {
-                    let px = mbx * 16 + dx
-                    let cx = if px < w { px } else { w - 1 }
-                    let rgba = pixel_at(pixel_buf, cx, cy)
-                    let r = (rgba >> 24) & 255
-                    let g = (rgba >> 16) & 255
-                    let b = (rgba >> 8) & 255
-                    let yv = clamp_pcm(((47 * r + 157 * g + 16 * b + 128) >> 8) + 16)
+                    const px = mbx * 16 + dx
+                    const cx = if px < w { px } else { w - 1 }
+                    const rgba = pixel_at(pixel_buf, cx, cy)
+                    const r = (rgba >> 24) & 255
+                    const g = (rgba >> 16) & 255
+                    const b = (rgba >> 8) & 255
+                    const yv = clamp_pcm(((47 * r + 157 * g + 16 * b + 128) >> 8) + 16)
                     bin_push_u8(bw.buf, yv)
                     dx = dx + 1
                 }
@@ -183,17 +183,17 @@ fn encode_idr_frame_nal(pixel_buf: i64, w: i64, h: i64, frame_idx: i64) -> i64 n
             // 8x8 Cb (U) samples
             dy = 0
             while dy < 8 {
-                let py = mby * 16 + dy * 2
-                let cy = if py < h { py } else { h - 1 }
-                let mut dx: i64 = 0
+                const py = mby * 16 + dy * 2
+                const cy = if py < h { py } else { h - 1 }
+                let dx: i64 = 0
                 while dx < 8 {
-                    let px = mbx * 16 + dx * 2
-                    let cx = if px < w { px } else { w - 1 }
-                    let rgba = pixel_at(pixel_buf, cx, cy)
-                    let r = (rgba >> 24) & 255
-                    let g = (rgba >> 16) & 255
-                    let b = (rgba >> 8) & 255
-                    let uv = clamp_pcm(((-26 * r - 87 * g + 112 * b + 128) >> 8) + 128)
+                    const px = mbx * 16 + dx * 2
+                    const cx = if px < w { px } else { w - 1 }
+                    const rgba = pixel_at(pixel_buf, cx, cy)
+                    const r = (rgba >> 24) & 255
+                    const g = (rgba >> 16) & 255
+                    const b = (rgba >> 8) & 255
+                    const uv = clamp_pcm(((-26 * r - 87 * g + 112 * b + 128) >> 8) + 128)
                     bin_push_u8(bw.buf, uv)
                     dx = dx + 1
                 }
@@ -202,17 +202,17 @@ fn encode_idr_frame_nal(pixel_buf: i64, w: i64, h: i64, frame_idx: i64) -> i64 n
             // 8x8 Cr (V) samples
             dy = 0
             while dy < 8 {
-                let py = mby * 16 + dy * 2
-                let cy = if py < h { py } else { h - 1 }
-                let mut dx: i64 = 0
+                const py = mby * 16 + dy * 2
+                const cy = if py < h { py } else { h - 1 }
+                let dx: i64 = 0
                 while dx < 8 {
-                    let px = mbx * 16 + dx * 2
-                    let cx = if px < w { px } else { w - 1 }
-                    let rgba = pixel_at(pixel_buf, cx, cy)
-                    let r = (rgba >> 24) & 255
-                    let g = (rgba >> 16) & 255
-                    let b = (rgba >> 8) & 255
-                    let vv = clamp_pcm(((112 * r - 102 * g - 10 * b + 128) >> 8) + 128)
+                    const px = mbx * 16 + dx * 2
+                    const cx = if px < w { px } else { w - 1 }
+                    const rgba = pixel_at(pixel_buf, cx, cy)
+                    const r = (rgba >> 24) & 255
+                    const g = (rgba >> 16) & 255
+                    const b = (rgba >> 8) & 255
+                    const vv = clamp_pcm(((112 * r - 102 * g - 10 * b + 128) >> 8) + 128)
                     bin_push_u8(bw.buf, vv)
                     dx = dx + 1
                 }
@@ -237,7 +237,7 @@ export struct Mp4Encoder {
     sample_offsets: List<i64>
 }
 
-export fn mp4_create(w: i64, h: i64, fps: i64) -> Mp4Encoder needs { Stdio } {
+export function mp4_create(w: i64, h: i64, fps: i64): Mp4Encoder needs { Stdio } {
     return Mp4Encoder {
         width: w,
         height: h,
@@ -250,11 +250,11 @@ export fn mp4_create(w: i64, h: i64, fps: i64) -> Mp4Encoder needs { Stdio } {
     }
 }
 
-export fn mp4_push_frame(enc: Mp4Encoder, pixel_buf: i64) needs { Stdio } {
-    let fidx = enc.sample_sizes.len()
-    let nal = encode_idr_frame_nal(pixel_buf, enc.width, enc.height, fidx)
-    let nal_len = bin_len(nal)
-    let off = bin_len(enc.mdat_buf)
+export function mp4_push_frame(enc: Mp4Encoder, pixel_buf: i64) needs { Stdio } {
+    const fidx = enc.sample_sizes.len()
+    const nal = encode_idr_frame_nal(pixel_buf, enc.width, enc.height, fidx)
+    const nal_len = bin_len(nal)
+    const off = bin_len(enc.mdat_buf)
     bin_push_u32_be(enc.mdat_buf, nal_len)
     bin_append_buf(enc.mdat_buf, nal)
     bin_destroy(nal)
@@ -262,28 +262,28 @@ export fn mp4_push_frame(enc: Mp4Encoder, pixel_buf: i64) needs { Stdio } {
     enc.sample_sizes.push(nal_len + 4)
 }
 
-fn push_box_header(buf: i64, fourcc: string) -> i64 needs { Stdio } {
-    let start = bin_len(buf)
+function push_box_header(buf: i64, fourcc: string): i64 needs { Stdio } {
+    const start = bin_len(buf)
     bin_push_u32_be(buf, 0)
     bin_push_str(buf, fourcc)
     return start
 }
 
-fn finish_box(buf: i64, start: i64) needs { Stdio } {
-    let sz = bin_len(buf) - start
+function finish_box(buf: i64, start: i64) needs { Stdio } {
+    const sz = bin_len(buf) - start
     bin_patch_u32_be(buf, start, sz)
 }
 
 /// Finalize ISO BMFF MP4 container (`ftyp` + `mdat` + `moov`) and write directly to `path`.
-export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } {
+export function mp4_finish(enc: Mp4Encoder, path: string): bool needs { Fs, Stdio } {
     let out = bin_create()
-    let nframes = enc.sample_sizes.len()
-    let timescale: i64 = 1000
-    let frame_dur: i64 = if enc.fps > 0 { timescale / enc.fps } else { 33 }
-    let total_dur = nframes * frame_dur
+    const nframes = enc.sample_sizes.len()
+    const timescale: i64 = 1000
+    const frame_dur: i64 = if enc.fps > 0 { timescale / enc.fps } else { 33 }
+    const total_dur = nframes * frame_dur
 
     // 1. ftyp box
-    let ftyp = push_box_header(out, "ftyp")
+    const ftyp = push_box_header(out, "ftyp")
     bin_push_str(out, "isom")
     bin_push_u32_be(out, 512)
     bin_push_str(out, "isom")
@@ -293,23 +293,23 @@ export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } 
     finish_box(out, ftyp)
 
     // 2. mdat box
-    let mdat_start = push_box_header(out, "mdat")
-    let mdat_data_off = bin_len(out)
+    const mdat_start = push_box_header(out, "mdat")
+    const mdat_data_off = bin_len(out)
     bin_append_buf(out, enc.mdat_buf)
     finish_box(out, mdat_start)
 
     // 3. moov box
-    let moov = push_box_header(out, "moov")
+    const moov = push_box_header(out, "moov")
 
     // mvhd
-    let mvhd = push_box_header(out, "mvhd")
+    const mvhd = push_box_header(out, "mvhd")
     bin_push_u32_be(out, 0) // version + flags
     bin_push_u32_be(out, 0); bin_push_u32_be(out, 0) // creation/mod
     bin_push_u32_be(out, timescale)
     bin_push_u32_be(out, total_dur)
     bin_push_u32_be(out, 65536) // rate 1.0
     bin_push_u16_be(out, 256)   // volume 1.0
-    let mut z: i64 = 0
+    let z: i64 = 0
     while z < 10 { bin_push_u8(out, 0); z = z + 1 }
     // unity matrix (9 x u32)
     bin_push_u32_be(out, 65536); bin_push_u32_be(out, 0); bin_push_u32_be(out, 0)
@@ -321,8 +321,8 @@ export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } 
     finish_box(out, mvhd)
 
     // trak
-    let trak = push_box_header(out, "trak")
-    let tkhd = push_box_header(out, "tkhd")
+    const trak = push_box_header(out, "trak")
+    const tkhd = push_box_header(out, "tkhd")
     bin_push_u32_be(out, 3) // version=0, flags=3 (enabled+in_movie)
     bin_push_u32_be(out, 0); bin_push_u32_be(out, 0)
     bin_push_u32_be(out, 1) // track_ID
@@ -339,8 +339,8 @@ export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } 
     finish_box(out, tkhd)
 
     // mdia
-    let mdia = push_box_header(out, "mdia")
-    let mdhd = push_box_header(out, "mdhd")
+    const mdia = push_box_header(out, "mdia")
+    const mdhd = push_box_header(out, "mdhd")
     bin_push_u32_be(out, 0)
     bin_push_u32_be(out, 0); bin_push_u32_be(out, 0)
     bin_push_u32_be(out, timescale)
@@ -349,7 +349,7 @@ export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } 
     bin_push_u16_be(out, 0)
     finish_box(out, mdhd)
 
-    let hdlr = push_box_header(out, "hdlr")
+    const hdlr = push_box_header(out, "hdlr")
     bin_push_u32_be(out, 0)
     bin_push_u32_be(out, 0)
     bin_push_str(out, "vide")
@@ -359,27 +359,27 @@ export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } 
     finish_box(out, hdlr)
 
     // minf -> vmhd + dinf + stbl
-    let minf = push_box_header(out, "minf")
-    let vmhd = push_box_header(out, "vmhd")
+    const minf = push_box_header(out, "minf")
+    const vmhd = push_box_header(out, "vmhd")
     bin_push_u32_be(out, 1)
     bin_push_u16_be(out, 0); bin_push_u16_be(out, 0); bin_push_u16_be(out, 0); bin_push_u16_be(out, 0)
     finish_box(out, vmhd)
 
-    let dinf = push_box_header(out, "dinf")
-    let dref = push_box_header(out, "dref")
+    const dinf = push_box_header(out, "dinf")
+    const dref = push_box_header(out, "dref")
     bin_push_u32_be(out, 0); bin_push_u32_be(out, 1)
-    let urlb = push_box_header(out, "url ")
+    const urlb = push_box_header(out, "url ")
     bin_push_u32_be(out, 1)
     finish_box(out, urlb)
     finish_box(out, dref)
     finish_box(out, dinf)
 
-    let stbl = push_box_header(out, "stbl")
+    const stbl = push_box_header(out, "stbl")
 
     // stsd -> avc1 -> avcC
-    let stsd = push_box_header(out, "stsd")
+    const stsd = push_box_header(out, "stsd")
     bin_push_u32_be(out, 0); bin_push_u32_be(out, 1)
-    let avc1 = push_box_header(out, "avc1")
+    const avc1 = push_box_header(out, "avc1")
     z = 0; while z < 6 { bin_push_u8(out, 0); z = z + 1 }
     bin_push_u16_be(out, 1) // data_ref_index
     bin_push_u16_be(out, 0); bin_push_u16_be(out, 0)
@@ -391,7 +391,7 @@ export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } 
     z = 0; while z < 32 { bin_push_u8(out, 0); z = z + 1 }
     bin_push_u16_be(out, 24); bin_push_u16_be(out, 65535)
 
-    let avcc = push_box_header(out, "avcC")
+    const avcc = push_box_header(out, "avcC")
     bin_push_u8(out, 1)   // configurationVersion
     bin_push_u8(out, 66)  // AVCProfileIndication (Baseline)
     bin_push_u8(out, 192) // profile_compatibility
@@ -408,21 +408,21 @@ export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } 
     finish_box(out, stsd)
 
     // stts
-    let stts = push_box_header(out, "stts")
+    const stts = push_box_header(out, "stts")
     bin_push_u32_be(out, 0); bin_push_u32_be(out, 1)
     bin_push_u32_be(out, nframes); bin_push_u32_be(out, frame_dur)
     finish_box(out, stts)
 
     // stsc (1 sample per chunk)
-    let stsc = push_box_header(out, "stsc")
+    const stsc = push_box_header(out, "stsc")
     bin_push_u32_be(out, 0); bin_push_u32_be(out, 1)
     bin_push_u32_be(out, 1); bin_push_u32_be(out, 1); bin_push_u32_be(out, 1)
     finish_box(out, stsc)
 
     // stsz
-    let stsz = push_box_header(out, "stsz")
+    const stsz = push_box_header(out, "stsz")
     bin_push_u32_be(out, 0); bin_push_u32_be(out, 0); bin_push_u32_be(out, nframes)
-    let mut si: i64 = 0
+    let si: i64 = 0
     while si < nframes {
         bin_push_u32_be(out, enc.sample_sizes.get(si))
         si = si + 1
@@ -430,7 +430,7 @@ export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } 
     finish_box(out, stsz)
 
     // stco
-    let stco = push_box_header(out, "stco")
+    const stco = push_box_header(out, "stco")
     bin_push_u32_be(out, 0); bin_push_u32_be(out, nframes)
     si = 0
     while si < nframes {
@@ -445,7 +445,7 @@ export fn mp4_finish(enc: Mp4Encoder, path: string) -> bool needs { Fs, Stdio } 
     finish_box(out, trak)
     finish_box(out, moov)
 
-    let ok = bin_write_file(out, path)
+    const ok = bin_write_file(out, path)
     bin_destroy(out)
     bin_destroy(enc.sps_buf)
     bin_destroy(enc.pps_buf)

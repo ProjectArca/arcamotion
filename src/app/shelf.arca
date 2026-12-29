@@ -7,25 +7,25 @@ import { mkdir_p, file_size } from "raster"
 import { Page, page_scene_at } from "@/dom/page"
 import { scene_hash } from "@/gfx/scene"
 
-fn mix_u64(h: i64, v: i64) -> i64 {
+function mix_u64(h: i64, v: i64): i64 {
     return (h ^ v) * 1099511628211
 }
 
 /// Convert signed i64 hash to a compact positive 16-char hex string.
-export fn hash_to_hex(h: i64) -> string {
-    let digits = "0123456789abcdef"
-    let mut out = ""
-    let mut shift: i64 = 60
+export function hash_to_hex(h: i64): string {
+    const digits = "0123456789abcdef"
+    let out = ""
+    let shift: i64 = 60
     while shift >= 0 {
-        let nib = (h >> shift) & 15
-        let idx = if nib < 0 { nib + 16 } else { nib }
+        const nib = (h >> shift) & 15
+        const idx = if nib < 0 { nib + 16 } else { nib }
         out = out + digits_at(idx)
         shift = shift - 4
     }
     return out
 }
 
-fn digits_at(i: i64) -> string {
+function digits_at(i: i64): string {
     if i == 0 { return "0" }
     if i == 1 { return "1" }
     if i == 2 { return "2" }
@@ -47,8 +47,8 @@ fn digits_at(i: i64) -> string {
 /// Compute a fast content-addressed cache key for frames `[f_start, f_end)`.
 /// Samples start, middle, and end frames plus stride samples across the chunk so a 1-word edit
 /// anywhere in the chunk changes the hash while staying sub-millisecond!
-export fn chunk_cache_key(p: Page, f_start: i64, f_end: i64, quality_tag: string, crf: i64, ext: string) -> string needs { Fs, Stdio } {
-    let mut h: i64 = 1469598103934665603
+export function chunk_cache_key(p: Page, f_start: i64, f_end: i64, quality_tag: string, crf: i64, ext: string): string needs { Fs, Process, Stdio } {
+    let h: i64 = 1469598103934665603
     h = mix_u64(h, p.source_hash)
     h = mix_u64(h, p.width)
     h = mix_u64(h, p.height)
@@ -56,29 +56,29 @@ export fn chunk_cache_key(p: Page, f_start: i64, f_end: i64, quality_tag: string
     h = mix_u64(h, crf)
     h = mix_u64(h, f_start)
     h = mix_u64(h, f_end)
-    let count = f_end - f_start
-    let step = if count > 16 { count / 8 } else { 1 }
-    let mut fi = f_start
+    const count = f_end - f_start
+    const step = if count > 16 { count / 8 } else { 1 }
+    let fi = f_start
     while fi < f_end {
-        let t = to_f64(fi) / to_f64(p.fps)
-        let sc = page_scene_at(p, t)
+        const t = to_f64(fi) / to_f64(p.fps)
+        const sc = page_scene_at(p, t)
         h = mix_u64(h, scene_hash(sc))
         fi = fi + step
     }
     if f_end > f_start {
-        let last_t = to_f64(f_end - 1) / to_f64(p.fps)
-        let sc_last = page_scene_at(p, last_t)
+        const last_t = to_f64(f_end - 1) / to_f64(p.fps)
+        const sc_last = page_scene_at(p, last_t)
         h = mix_u64(h, scene_hash(sc_last))
     }
     return quality_tag + "_" + to_string(p.width) + "x" + to_string(p.height) + "_" + hash_to_hex(h) + "." + ext
 }
 
-export fn shelf_dir(base_dir: string) -> string needs { Fs } {
-    let dir = if is_empty(base_dir) { ".arcamotion-cache" } else { base_dir + "/.arcamotion-cache" }
+export function shelf_dir(base_dir: string): string needs { Fs } {
+    const dir = if is_empty(base_dir) { ".arcamotion-cache" } else { base_dir + "/.arcamotion-cache" }
     mkdir_p(dir)
     return dir
 }
 
-export fn shelf_has(path: string) -> bool needs { Fs } {
+export function shelf_has(path: string): bool needs { Fs } {
     return file_size(path) > 256
 }

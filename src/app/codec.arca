@@ -5,7 +5,7 @@
 import { eq, to_string } from "std/string"
 import { RenderOpts } from "@/app/args"
 
-export fn quality_to_crf(quality: string, override_crf: i64) -> i64 {
+export function quality_to_crf(quality: string, override_crf: i64): i64 {
     if override_crf >= 0 { return override_crf }
     if eq(quality, "draft") { return 28 }
     if eq(quality, "looks") { return 24 }
@@ -14,7 +14,7 @@ export fn quality_to_crf(quality: string, override_crf: i64) -> i64 {
     return 20 // standard
 }
 
-export fn quality_to_preset(quality: string) -> string {
+export function quality_to_preset(quality: string): string {
     if eq(quality, "draft") { return "ultrafast" }
     if eq(quality, "looks") { return "superfast" }
     if eq(quality, "high") { return "medium" }
@@ -22,20 +22,20 @@ export fn quality_to_preset(quality: string) -> string {
     return "veryfast"
 }
 
-export fn build_ffmpeg_pipe_cmd(o: RenderOpts, w: i64, h: i64, fps: i64, out_path: string, threads: i64) -> string {
-    let ew = w - (w % 2)
-    let eh = h - (h % 2)
-    let size_s = to_string(ew) + "x" + to_string(eh)
-    let fps_s = to_string(fps)
-    let th_s = to_string(threads)
-    let crf_s = to_string(quality_to_crf(o.quality, o.crf))
-    let preset = quality_to_preset(o.quality)
+export function build_ffmpeg_pipe_cmd(o: RenderOpts, w: i64, h: i64, fps: i64, out_path: string, threads: i64): string {
+    const ew = w - (w % 2)
+    const eh = h - (h % 2)
+    const size_s = to_string(ew) + "x" + to_string(eh)
+    const fps_s = to_string(fps)
+    const th_s = to_string(threads)
+    const crf_s = to_string(quality_to_crf(o.quality, o.crf))
+    const preset = quality_to_preset(o.quality)
 
-    let pix_in = if o.alpha { "rgba" } else { "yuv420p" }
-    let base_in = "ffmpeg -y -loglevel error -f rawvideo -pix_fmt " + pix_in + " -s " + size_s + " -r " + fps_s + " -i pipe:0 "
+    const pix_in = if o.alpha { "rgba" } else { "yuv420p" }
+    const base_in = "ffmpeg -y -loglevel error -f rawvideo -pix_fmt " + pix_in + " -s " + size_s + " -r " + fps_s + " -i pipe:0 "
 
     if eq(o.format, "webm") {
-        let out_pix = if o.alpha { " -pix_fmt yuva420p -auto-alt-ref 0" } else { "" }
+        const out_pix = if o.alpha { " -pix_fmt yuva420p -auto-alt-ref 0" } else { "" }
         return base_in + "-c:v libvpx-vp9 -crf " + crf_s + " -b:v 0 -deadline realtime -cpu-used 6" + out_pix + " -threads " + th_s + " \"" + out_path + "\""
     }
     if eq(o.format, "mov") {
@@ -51,7 +51,7 @@ export fn build_ffmpeg_pipe_cmd(o: RenderOpts, w: i64, h: i64, fps: i64, out_pat
         return base_in + "-vf \"split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse\" \"" + out_path + "\""
     }
     if eq(o.codec, "h264_videotoolbox") || eq(o.codec, "videotoolbox") || eq(o.codec, "vt") {
-        let qv = if eq(o.quality, "draft") { 48 }
+        const qv = if eq(o.quality, "draft") { 48 }
             else if eq(o.quality, "looks") { 58 }
             else if eq(o.quality, "high") { 74 }
             else if eq(o.quality, "delivery") { 82 }

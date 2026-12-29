@@ -11,8 +11,8 @@ import { run_render, run_piece, run_check, run_snapshot } from "@/app/rota"
 import { run_skills } from "@/app/skills"
 import { dirname_of } from "@/dom/page"
 
-fn print_usage() needs { Stdio } {
-    println("arcamotion 0.3.0 (Arca 0.2.0 universal HTML/CSS3/SVG2/Canvas/WebGL2/Lottie motion engine)")
+function print_usage() needs { Stdio } {
+    println("arcamotion 0.3.0 (Arca 0.3.0 universal HTML/CSS3/SVG2/Canvas/WebGL2/Lottie motion engine)")
     println("")
     println("Usage:")
     println("  arcamotion render <folder|page.html|scene.svg|anim.json> [-o film.mp4] [-f 30|60] [-q draft|looks|standard|high|delivery]")
@@ -28,7 +28,7 @@ fn print_usage() needs { Stdio } {
     println("  arcamotion --version")
 }
 
-fn print_subcmd_help(subcmd: string) needs { Stdio } {
+function print_subcmd_help(subcmd: string) needs { Stdio } {
     if eq(subcmd, "render") {
         println("Usage: arcamotion render <folder or page.html> [options]")
         println("")
@@ -85,28 +85,28 @@ fn print_subcmd_help(subcmd: string) needs { Stdio } {
     print_usage()
 }
 
-fn run_cache(action: string, target: string) -> i64 needs { Process, Stdio } {
-    let base = if is_empty(target) {
+function run_cache(action: string, target: string): i64 needs { Process, Stdio } {
+    const base = if is_empty(target) {
         "."
     } else if ends_with(target, ".html") || ends_with(target, ".htm") {
         dirname_of(target)
     } else {
         target
     }
-    let cdir = base + "/.arcamotion-cache"
+    const cdir = base + "/.arcamotion-cache"
     if eq(action, "clean") {
-        let rc = exec_status("if [ -d \"" + cdir + "\" ]; then sz=$(du -sh \"" + cdir + "\" 2>/dev/null | awk '{print $1}'); rm -rf \"" + cdir + "\"; echo \"cache clean: removed " + cdir + " ($sz freed)\"; else echo \"cache clean: nothing to remove (" + cdir + " does not exist)\"; fi")
+        const rc = exec_status("if [ -d \"" + cdir + "\" ]; then sz=$(du -sh \"" + cdir + "\" 2>/dev/null | awk '{print $1}'); rm -rf \"" + cdir + "\"; echo \"cache clean: removed " + cdir + " ($sz freed)\"; else echo \"cache clean: nothing to remove (" + cdir + " does not exist)\"; fi")
         return rc
     }
     if eq(action, "stats") || is_empty(action) {
-        let rc = exec_status("if [ -d \"" + cdir + "\" ]; then cnt=$(find \"" + cdir + "\" -type f 2>/dev/null | wc -l | tr -d ' '); sz=$(du -sh \"" + cdir + "\" 2>/dev/null | awk '{print $1}'); echo \"cache stats: " + cdir + " ($cnt files, $sz)\"; else echo \"cache stats: " + cdir + " (empty / does not exist)\"; fi")
+        const rc = exec_status("if [ -d \"" + cdir + "\" ]; then cnt=$(find \"" + cdir + "\" -type f 2>/dev/null | wc -l | tr -d ' '); sz=$(du -sh \"" + cdir + "\" 2>/dev/null | awk '{print $1}'); echo \"cache stats: " + cdir + " ($cnt files, $sz)\"; else echo \"cache stats: " + cdir + " (empty / does not exist)\"; fi")
         return rc
     }
     println("error: unknown cache action '" + action + "'. Use 'arcamotion cache stats' or 'arcamotion cache clean'.")
     return 1
 }
 
-fn run_sfx(action: string, preset: string, dur: f64, out_path: string) -> i64 needs { Fs, Stdio } {
+function run_sfx(action: string, preset: string, dur: f64, out_path: string): i64 needs { Fs, Stdio } {
     if eq(action, "list") || is_empty(action) {
         println("ArcaMotion Procedural SFX Presets (48kHz Stereo 16-bit WAV):")
         println("  whoosh      Cinematic swept bandpass air whoosh (transitions)")
@@ -131,9 +131,9 @@ fn run_sfx(action: string, preset: string, dur: f64, out_path: string) -> i64 ne
         println("error: unknown sfx action '" + action + "'. Use 'arcamotion sfx list' or 'arcamotion sfx gen <preset> -o out.wav'.")
         return 1
     }
-    let p = if is_empty(preset) { "whoosh" } else { preset }
-    let dest = if is_empty(out_path) { p + ".wav" } else { out_path }
-    let ok = generate_sfx(p, dur, "", dest)
+    const p = if is_empty(preset) { "whoosh" } else { preset }
+    const dest = if is_empty(out_path) { p + ".wav" } else { out_path }
+    const ok = generate_sfx(p, dur, "", dest)
     if ok {
         println("Generated SFX '" + p + "' (" + f64_to_str(dur) + "s, 48kHz stereo) -> " + dest)
         return 0
@@ -142,7 +142,7 @@ fn run_sfx(action: string, preset: string, dur: f64, out_path: string) -> i64 ne
     return 1
 }
 
-fn ensure_raster_backend(mode: string) -> bool needs { Stdio } {
+function ensure_raster_backend(mode: string): bool needs { Stdio } {
     if set_raster_backend(mode) == 1 {
         return true
     }
@@ -157,31 +157,31 @@ fn ensure_raster_backend(mode: string) -> bool needs { Stdio } {
     return false
 }
 
-fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
-    let cpus = cpu_count()
-    let ff_ok = exec_status("ffmpeg -version >/dev/null 2>&1") == 0
-    let vm = jsc_create()
-    let js_res = jsc_eval(vm, "21 * 2", "doctor.js")
-    let js_ok = eq(js_res, "42")
+function run_doctor(as_json: bool): i64 needs { Fs, Process, Stdio } {
+    const cpus = cpu_count()
+    const ff_ok = exec_status("ffmpeg -version >/dev/null 2>&1") == 0
+    const vm = jsc_create()
+    const js_res = jsc_eval(vm, "21 * 2", "doctor.js")
+    const js_ok = eq(js_res, "42")
     jsc_destroy(vm)
-    let buf = create(64, 64)
-    let rast_ok = buf > 0
+    const buf = create(64, 64)
+    const rast_ok = buf > 0
     if buf > 0 { destroy(buf) }
-    let all_ok = rast_ok && js_ok
-    let rast_info = raster_backend_info()
-    let skia_info = skia_backend_info()
-    let jsc_info = jsc_backend_info()
-    let gl_info = gl_backend_info()
+    const all_ok = rast_ok && js_ok
+    const rast_info = raster_backend_info()
+    const skia_info = skia_backend_info()
+    const jsc_info = jsc_backend_info()
+    const gl_info = gl_backend_info()
 
     if as_json {
-        let ok_s = if all_ok { "true" } else { "false" }
-        let ff_s = if ff_ok { "true" } else { "false" }
-        let js_s = if js_ok { "true" } else { "false" }
-        let rs_s = if rast_ok { "true" } else { "false" }
-        println("{\"ok\":" + ok_s + ",\"version\":\"0.3.0\",\"arca\":\"0.2.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"jsc_backend\":\"" + jsc_info + "\",\"raster\":" + rs_s + ",\"raster_backend\":\"" + rast_info + "\",\"skia_backend\":\"" + skia_info + "\",\"webgl2_backend\":\"" + gl_info + "\"}")
+        const ok_s = if all_ok { "true" } else { "false" }
+        const ff_s = if ff_ok { "true" } else { "false" }
+        const js_s = if js_ok { "true" } else { "false" }
+        const rs_s = if rast_ok { "true" } else { "false" }
+        println("{\"ok\":" + ok_s + ",\"version\":\"0.3.0\",\"arca\":\"0.3.0\",\"cpus\":" + to_string(cpus) + ",\"ffmpeg\":" + ff_s + ",\"jsc\":" + js_s + ",\"jsc_backend\":\"" + jsc_info + "\",\"raster\":" + rs_s + ",\"raster_backend\":\"" + rast_info + "\",\"skia_backend\":\"" + skia_info + "\",\"webgl2_backend\":\"" + gl_info + "\"}")
     } else {
         println("arcamotion doctor")
-        println("  version:      0.3.0 (Arca 0.2.0)")
+        println("  version:      0.3.0 (Arca 0.3.0)")
         println("  cpu cores:    " + to_string(cpus))
         println("  raster:       " + (if rast_ok { "ok (" + rast_info + ")" } else { "FAILED (rebuild with C backend: arca build --backend=c -O3 -o build/arcamotion src/main.arca)" }))
         println("  skia:         " + skia_info)
@@ -192,8 +192,8 @@ fn run_doctor(as_json: bool) -> i64 needs { Fs, Process, Stdio } {
     return if all_ok { 0 } else { 1 }
 }
 
-fn main() -> i64 needs { Fs, Process, Stdio, Clock } {
-    let o = parse_args()
+function main(): i64 needs { Fs, Process, Stdio, Clock } {
+    const o = parse_args()
     if !is_empty(o.bad_arg) {
         println("error: unknown option '" + o.bad_arg + "'. Run 'arcamotion " + o.subcmd + " --help'.")
         return 1
@@ -207,7 +207,7 @@ fn main() -> i64 needs { Fs, Process, Stdio, Clock } {
         return 0
     }
     if eq(o.subcmd, "--version") || eq(o.subcmd, "-v") || eq(o.subcmd, "version") {
-        println("arcamotion 0.3.0 (Arca 0.2.0)")
+        println("arcamotion 0.3.0 (Arca 0.3.0)")
         return 0
     }
     if eq(o.subcmd, "doctor") {

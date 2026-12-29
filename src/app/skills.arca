@@ -6,19 +6,19 @@ import { eq, is_empty, lower, to_string } from "std/string"
 import { exec_status, self_exe, get_env, file_size } from "raster"
 import { dirname_of } from "@/dom/page"
 
-fn find_skills_source() -> string needs { Fs, Process, Stdio } {
+function find_skills_source(): string needs { Fs, Process, Stdio } {
     if file_size("skills/arcamotion/SKILL.md") > 0 { return "skills" }
-    let exe_dir = dirname_of(self_exe())
-    let c1 = exe_dir + "/skills"
+    const exe_dir = dirname_of(self_exe())
+    const c1 = exe_dir + "/skills"
     if file_size(c1 + "/arcamotion/SKILL.md") > 0 { return c1 }
-    let c2 = dirname_of(exe_dir) + "/skills"
+    const c2 = dirname_of(exe_dir) + "/skills"
     if file_size(c2 + "/arcamotion/SKILL.md") > 0 { return c2 }
     return ""
 }
 
-fn copy_skills_to(src_dir: string, dst_dir: string, label: string) -> bool needs { Process, Stdio } {
-    let cmd = "mkdir -p \"" + dst_dir + "\" && for d in \"" + src_dir + "\"/*/; do [ -f \"${d}SKILL.md\" ] && cp -R \"${d%/}\" \"" + dst_dir + "/\"; done"
-    let rc = exec_status(cmd)
+function copy_skills_to(src_dir: string, dst_dir: string, label: string): bool needs { Process, Stdio } {
+    const cmd = "mkdir -p \"" + dst_dir + "\" && for d in \"" + src_dir + "\"/*/; do [ -f \"${d}SKILL.md\" ] && cp -R \"${d%/}\" \"" + dst_dir + "/\"; done"
+    const rc = exec_status(cmd)
     if rc == 0 {
         println("  [ok] installed 19 ArcaMotion skills (with references & templates) -> " + dst_dir + " (" + label + ")")
         return true
@@ -27,7 +27,7 @@ fn copy_skills_to(src_dir: string, dst_dir: string, label: string) -> bool needs
     return false
 }
 
-export fn run_skills(action: string, target_agent: string) -> i64 needs { Fs, Process, Stdio } {
+export function run_skills(action: string, target_agent: string): i64 needs { Fs, Process, Stdio } {
     if eq(action, "list") || is_empty(action) {
         println("ArcaMotion Motion Skills Collection (19 curated skills + 33 references + 3 templates):")
         println("  - arcamotion                 Core CLI, engine API contract, starter.html template")
@@ -66,11 +66,11 @@ export fn run_skills(action: string, target_agent: string) -> i64 needs { Fs, Pr
         return 1
     }
 
-    let mut src_dir = find_skills_source()
-    let mut fetched_tmp = false
+    let src_dir = find_skills_source()
+    let fetched_tmp = false
     if is_empty(src_dir) {
         println("Downloading ArcaMotion skills collection from GitHub...")
-        let rc_dl = exec_status("rm -rf /tmp/arcamotion-skills-fetch && git clone --depth 1 --filter=blob:none --sparse https://github.com/ProjectArca/arcamotion.git /tmp/arcamotion-skills-fetch >/dev/null 2>&1 && (cd /tmp/arcamotion-skills-fetch && git sparse-checkout set skills >/dev/null 2>&1)")
+        const rc_dl = exec_status("rm -rf /tmp/arcamotion-skills-fetch && git clone --depth 1 --filter=blob:none --sparse https://github.com/ProjectArca/arcamotion.git /tmp/arcamotion-skills-fetch >/dev/null 2>&1 && (cd /tmp/arcamotion-skills-fetch && git sparse-checkout set skills >/dev/null 2>&1)")
         if rc_dl == 0 && file_size("/tmp/arcamotion-skills-fetch/skills/arcamotion/SKILL.md") > 0 {
             src_dir = "/tmp/arcamotion-skills-fetch/skills"
             fetched_tmp = true
@@ -80,9 +80,9 @@ export fn run_skills(action: string, target_agent: string) -> i64 needs { Fs, Pr
         }
     }
 
-    let home = get_env("HOME")
-    let ag = lower(target_agent)
-    let mut installed: i64 = 0
+    const home = get_env("HOME")
+    const ag = lower(target_agent)
+    let installed: i64 = 0
 
     println("Installing ArcaMotion Motion Skills Collection from " + src_dir + "...")
 
@@ -118,7 +118,7 @@ export fn run_skills(action: string, target_agent: string) -> i64 needs { Fs, Pr
     }
 
     if fetched_tmp {
-        let _rm = exec_status("rm -rf /tmp/arcamotion-skills-fetch")
+        const _rm = exec_status("rm -rf /tmp/arcamotion-skills-fetch")
     }
     println("Done (" + to_string(installed) + " agent target(s) updated).")
     return if installed > 0 { 0 } else { 1 }

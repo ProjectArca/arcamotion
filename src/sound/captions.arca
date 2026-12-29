@@ -16,44 +16,44 @@ export struct CaptionCue {
     text: string
 }
 
-fn parse_ts(raw: string) -> f64 {
-    let s = replace(trim(raw), ",", ".")
-    let c = split_count(s, ":")
+function parse_ts(raw: string): f64 {
+    const s = replace(trim(raw), ",", ".")
+    const c = split_count(s, ":")
     if c == 3 {
-        let h = parse_f64(split(s, ":", 0))
-        let m = parse_f64(split(s, ":", 1))
-        let sec = parse_f64(split(s, ":", 2))
+        const h = parse_f64(split(s, ":", 0))
+        const m = parse_f64(split(s, ":", 1))
+        const sec = parse_f64(split(s, ":", 2))
         return h * 3600.0 + m * 60.0 + sec
     }
     if c == 2 {
-        let m = parse_f64(split(s, ":", 0))
-        let sec = parse_f64(split(s, ":", 1))
+        const m = parse_f64(split(s, ":", 0))
+        const sec = parse_f64(split(s, ":", 1))
         return m * 60.0 + sec
     }
     return parse_f64(s)
 }
 
-export fn parse_captions(raw: string) -> List<CaptionCue> {
-    let cues = List<CaptionCue>.new()
+export function parse_captions(raw: string): List<CaptionCue> {
+    const cues = List<CaptionCue>.new()
     if is_empty(raw) { return cues }
-    let norm = replace(raw, "\r\n", "\n")
-    let nlines = split_count(norm, "\n")
-    let mut i: i64 = 0
+    const norm = replace(raw, "\r\n", "\n")
+    const nlines = split_count(norm, "\n")
+    let i: i64 = 0
     while i < nlines {
-        let line = trim(split(norm, "\n", i))
-        let arrow = find(line, "-->")
+        const line = trim(split(norm, "\n", i))
+        const arrow = find(line, "-->")
         if arrow > 0 {
-            let st_s = trim(sub(line, 0, arrow))
-            let rest = trim(slice(line, arrow + 3))
+            const st_s = trim(sub(line, 0, arrow))
+            const rest = trim(slice(line, arrow + 3))
             // Strip optional VTT cue settings after end timestamp
-            let sp = find(rest, " ")
-            let en_s = if sp > 0 { sub(rest, 0, sp) } else { rest }
-            let st = parse_ts(st_s)
-            let en = parse_ts(en_s)
-            let mut body = ""
+            const sp = find(rest, " ")
+            const en_s = if sp > 0 { sub(rest, 0, sp) } else { rest }
+            const st = parse_ts(st_s)
+            const en = parse_ts(en_s)
+            let body = ""
             i = i + 1
             while i < nlines {
-                let bl = trim(split(norm, "\n", i))
+                const bl = trim(split(norm, "\n", i))
                 if is_empty(bl) { break }
                 if !is_empty(body) { body = body + "\n" }
                 body = body + bl
@@ -68,20 +68,20 @@ export fn parse_captions(raw: string) -> List<CaptionCue> {
     return cues
 }
 
-export fn load_doc_captions(doc: Document) -> List<CaptionCue> needs { Fs, Stdio } {
-    let all = List<CaptionCue>.new()
-    let nn = doc.nodes.len()
-    let mut i: i64 = 1
+export function load_doc_captions(doc: Document): List<CaptionCue> needs { Fs, Stdio } {
+    const all = List<CaptionCue>.new()
+    const nn = doc.nodes.len()
+    let i: i64 = 1
     while i < nn {
-        let nd = doc.nodes.get(i)
+        const nd = doc.nodes.get(i)
         if !nd.is_text && eq(nd.tag, "track") {
-            let src = get_attr(nd.attrs, "src")
+            const src = get_attr(nd.attrs, "src")
             if !is_empty(src) && !starts_with(src, "http://") && !starts_with(src, "https://") {
-                let clean = if starts_with(src, "./") { slice(src, 2) } else { src }
-                let full = if starts_with(clean, "/") || is_empty(doc.base_dir) { clean } else { doc.base_dir + "/" + clean }
-                let content = read_text(full)
-                let parsed = parse_captions(content)
-                let mut k: i64 = 0
+                const clean = if starts_with(src, "./") { slice(src, 2) } else { src }
+                const full = if starts_with(clean, "/") || is_empty(doc.base_dir) { clean } else { doc.base_dir + "/" + clean }
+                const content = read_text(full)
+                const parsed = parse_captions(content)
+                let k: i64 = 0
                 while k < parsed.len() {
                     all.push(parsed.get(k))
                     k = k + 1
@@ -93,36 +93,36 @@ export fn load_doc_captions(doc: Document) -> List<CaptionCue> needs { Fs, Stdio
     return all
 }
 
-export fn paint_captions(scene: Scene, cues: List<CaptionCue>, time_sec: f64, w: i64, h: i64) needs { Stdio } {
-    let n = cues.len()
+export function paint_captions(scene: Scene, cues: List<CaptionCue>, time_sec: f64, w: i64, h: i64) needs { Stdio } {
+    const n = cues.len()
     if n == 0 { return }
-    let wf = to_f64(w)
-    let hf = to_f64(h)
-    let fsz = f_max(20.0, hf * 0.036)
-    let pad_x = fsz * 0.65
-    let pad_y = fsz * 0.35
-    let lh = fsz * 1.32
-    let mut i: i64 = 0
+    const wf = to_f64(w)
+    const hf = to_f64(h)
+    const fsz = f_max(20.0, hf * 0.036)
+    const pad_x = fsz * 0.65
+    const pad_y = fsz * 0.35
+    const lh = fsz * 1.32
+    let i: i64 = 0
     while i < n {
-        let cue = cues.get(i)
+        const cue = cues.get(i)
         if time_sec >= cue.start_sec && time_sec <= cue.end_sec {
-            let lcnt = split_count(cue.text, "\n")
-            let mut max_tw = 0.0
-            let mut li: i64 = 0
+            const lcnt = split_count(cue.text, "\n")
+            let max_tw = 0.0
+            let li: i64 = 0
             while li < lcnt {
-                let seg = split(cue.text, "\n", li)
-                let tw = font_measure(seg, "sans-serif", fsz, 700, 0.0)
+                const seg = split(cue.text, "\n", li)
+                const tw = font_measure(seg, "sans-serif", fsz, 700, 0.0)
                 if tw > max_tw { max_tw = tw }
                 li = li + 1
             }
-            let box_w = f_min(wf * 0.88, max_tw + pad_x * 2.0)
-            let box_h = to_f64(lcnt) * lh + pad_y * 2.0
-            let bx = (wf - box_w) * 0.5
-            let by = hf * 0.90 - box_h
+            const box_w = f_min(wf * 0.88, max_tw + pad_x * 2.0)
+            const box_h = to_f64(lcnt) * lh + pad_y * 2.0
+            const bx = (wf - box_w) * 0.5
+            const by = hf * 0.90 - box_h
             push_rrect(scene, bx, by, box_w, box_h, 12.0, rgba_pack(10, 12, 18, 205))
             li = 0
             while li < lcnt {
-                let seg = split(cue.text, "\n", li)
+                const seg = split(cue.text, "\n", li)
                 push_text(scene, seg, bx + pad_x, by + pad_y + to_f64(li) * lh, "sans-serif", fsz, 700, rgba_pack(255, 255, 255, 255), 0.0, box_w - pad_x * 2.0, 1)
                 li = li + 1
             }

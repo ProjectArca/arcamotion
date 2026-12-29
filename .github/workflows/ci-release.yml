@@ -35,7 +35,7 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ffmpeg
 
-      - name: Install Rust toolchain (for Arca 0.2.0 fallback build)
+      - name: Install Rust toolchain (for Arca 0.3.0 fallback build)
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Arca compiler binary
@@ -43,9 +43,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.arca-ci
-          key: arca-0.2.0-${{ matrix.label }}-v1
+          key: arca-0.3.0-${{ matrix.label }}-v1
 
-      - name: Install Arca 0.2.0 compiler
+      - name: Install Arca 0.3.0 compiler
         shell: bash
         run: |
           set -euo pipefail

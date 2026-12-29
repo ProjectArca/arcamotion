@@ -15,54 +15,54 @@ export struct LayoutBox {
     visible: bool
 }
 
-fn empty_box() -> LayoutBox {
+function empty_box(): LayoutBox {
     return LayoutBox { x: 0.0, y: 0.0, w: 0.0, h: 0.0, visible: false }
 }
 
-fn transform_text(raw: string, st: ComputedStyle) -> string {
+function transform_text(raw: string, st: ComputedStyle): string {
     if st.text_transform == 1 { return upper(raw) }
     if st.text_transform == 2 { return lower(raw) }
     return raw
 }
 
-fn measure_text_height(raw_text: string, st: ComputedStyle, avail_w: f64) -> f64 needs { Stdio } {
+function measure_text_height(raw_text: string, st: ComputedStyle, avail_w: f64): f64 needs { Stdio } {
     if is_empty(raw_text) { return 0.0 }
-    let text = transform_text(raw_text, st)
-    let lh = st.font_size * st.line_height
+    const text = transform_text(raw_text, st)
+    const lh = st.font_size * st.line_height
     if eq(st.white_space, "nowrap") { return lh }
     if eq(st.white_space, "pre") || eq(st.white_space, "pre-wrap") || eq(st.white_space, "pre-line") {
-        let lines = split_count(text, "\n")
+        const lines = split_count(text, "\n")
         if eq(st.white_space, "pre") || avail_w <= 1.0 {
             return to_f64(lines) * lh
         }
-        let mut total_lines: i64 = 0
-        let mut li: i64 = 0
+        let total_lines: i64 = 0
+        let li: i64 = 0
         while li < lines {
-            let seg = split(text, "\n", li)
-            let sw = font_measure(seg, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
-            let wrapped = if sw > avail_w { to_i64(f_ceil(sw / avail_w)) } else { 1 }
+            const seg = split(text, "\n", li)
+            const sw = font_measure(seg, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+            const wrapped = if sw > avail_w { to_i64(f_ceil(sw / avail_w)) } else { 1 }
             total_lines = total_lines + wrapped
             li = li + 1
         }
         return to_f64(total_lines) * lh
     }
-    let tw = font_measure(text, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+    const tw = font_measure(text, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
     if avail_w <= 1.0 || tw <= avail_w { return lh }
-    let lines = f_ceil(tw / avail_w)
+    const lines = f_ceil(tw / avail_w)
     return lines * lh
 }
 
-fn is_inline_disp(disp: string) -> bool {
+function is_inline_disp(disp: string): bool {
     return eq(disp, "inline") || eq(disp, "inline-block") || eq(disp, "inline-flex")
 }
 
-fn has_flow_elem_children(doc: Document, styles: List<ComputedStyle>, nid: i64) -> bool {
-    let nd = doc.nodes.get(nid)
-    let mut c = nd.first_child
+function has_flow_elem_children(doc: Document, styles: List<ComputedStyle>, nid: i64): bool {
+    const nd = doc.nodes.get(nid)
+    let c = nd.first_child
     while c >= 0 {
-        let cn = doc.nodes.get(c)
+        const cn = doc.nodes.get(c)
         if !cn.is_text {
-            let cst = styles.get(c)
+            const cst = styles.get(c)
             if !eq(cst.display, "none") && !eq(cst.position, "absolute") && !eq(cst.position, "fixed") {
                 return true
             }
@@ -72,52 +72,52 @@ fn has_flow_elem_children(doc: Document, styles: List<ComputedStyle>, nid: i64) 
     return false
 }
 
-fn measure_inline_str(raw: string, st: ComputedStyle) -> f64 needs { Stdio } {
+function measure_inline_str(raw: string, st: ComputedStyle): f64 needs { Stdio } {
     if is_empty(raw) { return 0.0 }
-    let t = transform_text(raw, st)
+    const t = transform_text(raw, st)
     if is_empty(trim(t)) {
-        let w2 = font_measure("a a", st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+        const w2 = font_measure("a a", st.font_family, st.font_size, st.font_weight, st.letter_spacing)
             - font_measure("aa", st.font_family, st.font_size, st.font_weight, st.letter_spacing)
-        let sp_w = if w2 > 1.0 { w2 } else { st.font_size * 0.28 }
+        const sp_w = if w2 > 1.0 { w2 } else { st.font_size * 0.28 }
         return sp_w * to_f64(len(t))
     }
-    let w_all = font_measure("a" + t + "a", st.font_family, st.font_size, st.font_weight, st.letter_spacing)
+    const w_all = font_measure("a" + t + "a", st.font_family, st.font_size, st.font_weight, st.letter_spacing)
         - font_measure("aa", st.font_family, st.font_size, st.font_weight, st.letter_spacing)
     if w_all > 0.5 { return w_all }
     return font_measure(t, st.font_family, st.font_size, st.font_weight, st.letter_spacing)
 }
 
-fn estimate_intrinsic_w(doc: Document, styles: List<ComputedStyle>, nid: i64, max_w: f64) -> f64 needs { Stdio } {
-    let st = styles.get(nid)
+function estimate_intrinsic_w(doc: Document, styles: List<ComputedStyle>, nid: i64, max_w: f64): f64 needs { Stdio } {
+    const st = styles.get(nid)
     if st.has_width { return st.width }
-    let nd = doc.nodes.get(nid)
+    const nd = doc.nodes.get(nid)
     if eq(nd.tag, "canvas") || eq(nd.tag, "svg") || eq(nd.tag, "img") || eq(nd.tag, "video") {
-        let wa = get_attr(nd.attrs, "width")
+        const wa = get_attr(nd.attrs, "width")
         if !is_empty(wa) {
-            let wv = parse_f64(wa)
+            const wv = parse_f64(wa)
             if wv > 0.0 { return wv }
         }
     }
     if !nd.has_text_js && has_flow_elem_children(doc, styles, nid) {
-        let mut cur_w = 0.0
-        let mut best_w = 0.0
-        let mut c = nd.first_child
+        let cur_w = 0.0
+        let best_w = 0.0
+        let c = nd.first_child
         while c >= 0 {
-            let cn = doc.nodes.get(c)
+            const cn = doc.nodes.get(c)
             if cn.is_text {
                 if !is_empty(cn.text) {
                     cur_w = cur_w + measure_inline_str(cn.text, st)
                 }
             } else {
-                let cst = styles.get(c)
+                const cst = styles.get(c)
                 if !eq(cst.display, "none") && !eq(cst.position, "absolute") && !eq(cst.position, "fixed") {
                     if is_inline_disp(cst.display) || (eq(st.display, "flex") && eq(st.flex_dir, "row")) {
-                        let cw = estimate_intrinsic_w(doc, styles, c, max_w)
+                        const cw = estimate_intrinsic_w(doc, styles, c, max_w)
                         cur_w = cur_w + cw + cst.mar_l + cst.mar_r
                     } else {
                         if cur_w > best_w { best_w = cur_w }
                         cur_w = 0.0
-                        let bw = estimate_intrinsic_w(doc, styles, c, max_w) + cst.mar_l + cst.mar_r
+                        const bw = estimate_intrinsic_w(doc, styles, c, max_w) + cst.mar_l + cst.mar_r
                         if bw > best_w { best_w = bw }
                     }
                 }
@@ -126,70 +126,70 @@ fn estimate_intrinsic_w(doc: Document, styles: List<ComputedStyle>, nid: i64, ma
         }
         if cur_w > best_w { best_w = cur_w }
         if best_w > 0.0 {
-            let need_w = best_w + st.pad_l + st.pad_r
+            const need_w = best_w + st.pad_l + st.pad_r
             if eq(st.white_space, "nowrap") || eq(st.white_space, "pre") { return need_w }
             return f_min(max_w, need_w)
         }
     }
-    let raw_txt = node_direct_text(doc, nid)
+    const raw_txt = node_direct_text(doc, nid)
     if !is_empty(raw_txt) {
-        let tw = measure_inline_str(raw_txt, st)
-        let need_w = tw + st.pad_l + st.pad_r
+        const tw = measure_inline_str(raw_txt, st)
+        const need_w = tw + st.pad_l + st.pad_r
         if eq(st.white_space, "nowrap") || eq(st.white_space, "pre") { return need_w }
         return f_min(max_w, need_w + 4.0)
     }
     return max_w
 }
 
-fn estimate_intrinsic_h(doc: Document, styles: List<ComputedStyle>, nid: i64, box_w: f64) -> f64 needs { Stdio } {
-    let st = styles.get(nid)
+function estimate_intrinsic_h(doc: Document, styles: List<ComputedStyle>, nid: i64, box_w: f64): f64 needs { Stdio } {
+    const st = styles.get(nid)
     if st.has_height { return st.height }
-    let nd = doc.nodes.get(nid)
+    const nd = doc.nodes.get(nid)
     if eq(nd.tag, "canvas") || eq(nd.tag, "svg") || eq(nd.tag, "img") || eq(nd.tag, "video") {
-        let ha = get_attr(nd.attrs, "height")
+        const ha = get_attr(nd.attrs, "height")
         if !is_empty(ha) {
-            let hv = parse_f64(ha)
+            const hv = parse_f64(ha)
             if hv > 0.0 { return hv }
         }
     }
-    let inner_w = f_max(1.0, box_w - st.pad_l - st.pad_r)
-    let mut h = st.pad_t + st.pad_b
+    const inner_w = f_max(1.0, box_w - st.pad_l - st.pad_r)
+    let h = st.pad_t + st.pad_b
     if !nd.has_text_js && has_flow_elem_children(doc, styles, nid) {
-        let mut child_h = 0.0
-        let mut row_h = 0.0
-        let mut row_w = 0.0
-        let mut child_cnt: i64 = 0
-        let nowrap = eq(st.white_space, "nowrap") || eq(st.white_space, "pre")
-        let mut c = nd.first_child
+        let child_h = 0.0
+        let row_h = 0.0
+        let row_w = 0.0
+        let child_cnt: i64 = 0
+        const nowrap = eq(st.white_space, "nowrap") || eq(st.white_space, "pre")
+        let c = nd.first_child
         while c >= 0 {
-            let cn = doc.nodes.get(c)
+            const cn = doc.nodes.get(c)
             if cn.is_text {
                 if !is_empty(cn.text) {
-                    let lh = st.font_size * st.line_height
+                    const lh = st.font_size * st.line_height
                     if lh > row_h { row_h = lh }
                 }
             } else {
-                let cst = styles.get(c)
+                const cst = styles.get(c)
                 if !eq(cst.display, "none") && !eq(cst.position, "absolute") && !eq(cst.position, "fixed") {
                     if eq(st.display, "flex") && eq(st.flex_dir, "row") {
-                        let cw = if cst.has_width { cst.width } else { estimate_intrinsic_w(doc, styles, c, inner_w) }
-                        let ch = estimate_intrinsic_h(doc, styles, c, cw)
+                        const cw = if cst.has_width { cst.width } else { estimate_intrinsic_w(doc, styles, c, inner_w) }
+                        const ch = estimate_intrinsic_h(doc, styles, c, cw)
                         if ch > child_h { child_h = ch }
                     } else if is_inline_disp(cst.display) {
-                        let cw = estimate_intrinsic_w(doc, styles, c, inner_w)
-                        let ch = estimate_intrinsic_h(doc, styles, c, cw)
+                        const cw = estimate_intrinsic_w(doc, styles, c, inner_w)
+                        const ch = estimate_intrinsic_h(doc, styles, c, cw)
                         if row_w > 0.0 && !nowrap && row_w + cw > inner_w {
                             child_h = child_h + row_h
                             row_w = 0.0
                             row_h = 0.0
                         }
                         row_w = row_w + cw + cst.mar_l + cst.mar_r
-                        let th = ch + cst.mar_t + cst.mar_b
+                        const th = ch + cst.mar_t + cst.mar_b
                         if th > row_h { row_h = th }
                     } else {
                         if row_h > 0.0 { child_h = child_h + row_h; row_h = 0.0; row_w = 0.0 }
-                        let cw = if cst.has_width { cst.width } else { inner_w }
-                        let ch = estimate_intrinsic_h(doc, styles, c, cw)
+                        const cw = if cst.has_width { cst.width } else { inner_w }
+                        const ch = estimate_intrinsic_h(doc, styles, c, cw)
                         if child_cnt > 0 { child_h = child_h + st.gap }
                         child_h = child_h + ch + cst.mar_t + cst.mar_b
                     }
@@ -201,30 +201,30 @@ fn estimate_intrinsic_h(doc: Document, styles: List<ComputedStyle>, nid: i64, bo
         if row_h > 0.0 { child_h = child_h + row_h }
         return h + child_h
     }
-    let txt = node_direct_text(doc, nid)
+    const txt = node_direct_text(doc, nid)
     if !is_empty(txt) {
         h = h + measure_text_height(txt, st, inner_w)
     }
     return h
 }
 
-fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, nid: i64, px: f64, py: f64, pw: f64, ph: f64, vw: f64, vh: f64) needs { Stdio } {
-    let nd = doc.nodes.get(nid)
-    let st = styles.get(nid)
+function layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox>, nid: i64, px: f64, py: f64, pw: f64, ph: f64, vw: f64, vh: f64) needs { Stdio } {
+    const nd = doc.nodes.get(nid)
+    const st = styles.get(nid)
     if eq(st.display, "none") { return }
 
-    let mut x = px
-    let mut y = py
-    let mut w = pw
-    let mut h = ph
+    let x = px
+    let y = py
+    let w = pw
+    let h = ph
 
     if eq(nd.tag, "#document") || eq(nd.tag, "html") || eq(nd.tag, "body") {
         x = 0.0; y = 0.0; w = vw; h = vh
     } else if eq(st.position, "absolute") || eq(st.position, "fixed") {
-        let bx = if eq(st.position, "fixed") { 0.0 } else { px }
-        let by = if eq(st.position, "fixed") { 0.0 } else { py }
-        let bw = if eq(st.position, "fixed") { vw } else { pw }
-        let bh = if eq(st.position, "fixed") { vh } else { ph }
+        const bx = if eq(st.position, "fixed") { 0.0 } else { px }
+        const by = if eq(st.position, "fixed") { 0.0 } else { py }
+        const bw = if eq(st.position, "fixed") { vw } else { pw }
+        const bh = if eq(st.position, "fixed") { vh } else { ph }
 
         w = if st.has_width {
             st.width
@@ -256,18 +256,18 @@ fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox
     boxes.set(nid, LayoutBox { x: x, y: y, w: w, h: h, visible: !st.visibility_hidden })
 
     // Layout children
-    let cx0 = x + st.pad_l
-    let cy0 = y + st.pad_t
-    let inner_w = f_max(0.0, w - st.pad_l - st.pad_r)
-    let inner_h = f_max(0.0, h - st.pad_t - st.pad_b)
+    const cx0 = x + st.pad_l
+    const cy0 = y + st.pad_t
+    const inner_w = f_max(0.0, w - st.pad_l - st.pad_r)
+    const inner_h = f_max(0.0, h - st.pad_t - st.pad_b)
 
     // Collect flow children and absolute children
-    let flow = List<i64>.new()
-    let abs_kids = List<i64>.new()
-    let mut c = nd.first_child
+    const flow = List<i64>.new()
+    const abs_kids = List<i64>.new()
+    let c = nd.first_child
     while c >= 0 {
-        let cn = doc.nodes.get(c)
-        let cst = styles.get(c)
+        const cn = doc.nodes.get(c)
+        const cst = styles.get(c)
         if !cn.is_text && !eq(cst.display, "none") {
             if eq(cst.position, "absolute") || eq(cst.position, "fixed") {
                 abs_kids.push(c)
@@ -278,22 +278,22 @@ fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox
         c = cn.next_sibling
     }
 
-    let nf = flow.len()
+    const nf = flow.len()
     if nf > 0 {
         if eq(st.display, "flex") || eq(st.display, "inline-flex") {
-            let is_col = eq(st.flex_dir, "column")
-            let gaps_total = st.gap * to_f64(nf - 1)
-            let mut total_main = gaps_total
-            let mut total_grow = 0.0
-            let sizes = List<f64>.new()
+            const is_col = eq(st.flex_dir, "column")
+            const gaps_total = st.gap * to_f64(nf - 1)
+            let total_main = gaps_total
+            let total_grow = 0.0
+            const sizes = List<f64>.new()
 
-            let mut fi: i64 = 0
+            let fi: i64 = 0
             while fi < nf {
-                let cid = flow.get(fi)
-                let cst = styles.get(cid)
+                const cid = flow.get(fi)
+                const cst = styles.get(cid)
                 total_grow = total_grow + cst.flex_grow
-                let sz = if is_col {
-                    let cw = if cst.has_width { cst.width } else { inner_w }
+                const sz = if is_col {
+                    const cw = if cst.has_width { cst.width } else { inner_w }
                     estimate_intrinsic_h(doc, styles, cid, cw)
                 } else {
                     if cst.has_width { cst.width }
@@ -305,130 +305,130 @@ fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox
                 fi = fi + 1
             }
 
-            let avail_main = if is_col { inner_h } else { inner_w }
-            let extra = f_max(0.0, avail_main - total_main)
-            let mut offset = 0.0
-            let mut step_gap = st.gap
+            const avail_main = if is_col { inner_h } else { inner_w }
+            const extra = f_max(0.0, avail_main - total_main)
+            let offset = 0.0
+            let step_gap = st.gap
             if total_grow <= 0.0 {
                 if eq(st.justify, "center") { offset = extra * 0.5 }
                 else if eq(st.justify, "flex-end") || eq(st.justify, "end") { offset = extra }
                 else if eq(st.justify, "space-between") && nf > 1 { step_gap = st.gap + extra / to_f64(nf - 1) }
                 else if eq(st.justify, "space-around") {
-                    let slot = extra / to_f64(nf)
+                    const slot = extra / to_f64(nf)
                     offset = slot * 0.5
                     step_gap = st.gap + slot
                 } else if eq(st.justify, "space-evenly") {
-                    let slot = extra / to_f64(nf + 1)
+                    const slot = extra / to_f64(nf + 1)
                     offset = slot
                     step_gap = st.gap + slot
                 }
             }
 
-            let mut cur = offset
+            let cur = offset
             fi = 0
             while fi < nf {
-                let cid = flow.get(fi)
-                let cst = styles.get(cid)
-                let base_sz = sizes.get(fi)
-                let main_sz = if total_grow > 0.0 && cst.flex_grow > 0.0 {
+                const cid = flow.get(fi)
+                const cst = styles.get(cid)
+                const base_sz = sizes.get(fi)
+                const main_sz = if total_grow > 0.0 && cst.flex_grow > 0.0 {
                     base_sz + extra * (cst.flex_grow / total_grow)
                 } else {
                     base_sz
                 }
                 if is_col {
-                    let eff_align = if !eq(cst.align_self, "auto") { cst.align_self } else { st.align_items }
-                    let cw = if cst.has_width { cst.width }
+                    const eff_align = if !eq(cst.align_self, "auto") { cst.align_self } else { st.align_items }
+                    const cw = if cst.has_width { cst.width }
                         else if eq(eff_align, "stretch") { inner_w - cst.mar_l - cst.mar_r }
                         else { estimate_intrinsic_w(doc, styles, cid, inner_w) }
-                    let cx = if eq(eff_align, "center") { cx0 + (inner_w - cw) * 0.5 }
+                    const cx = if eq(eff_align, "center") { cx0 + (inner_w - cw) * 0.5 }
                         else if eq(eff_align, "flex-end") || eq(eff_align, "end") { cx0 + inner_w - cw - cst.mar_r }
                         else { cx0 + cst.mar_l }
                     let cy = cy0 + cur + cst.mar_t
                     layout_node(doc, styles, boxes, cid, cx, cy, cw, main_sz, vw, vh)
                     cur = cur + main_sz + cst.mar_t + cst.mar_b + step_gap
                 } else {
-                    let ch = if cst.has_height { cst.height }
+                    const ch = if cst.has_height { cst.height }
                         else if eq(st.align_items, "stretch") { inner_h - cst.mar_t - cst.mar_b }
                         else { estimate_intrinsic_h(doc, styles, cid, main_sz) }
                     let cy = if eq(st.align_items, "center") { cy0 + (inner_h - ch) * 0.5 }
                         else if eq(st.align_items, "flex-end") || eq(st.align_items, "end") { cy0 + inner_h - ch - cst.mar_b }
                         else { cy0 + cst.mar_t }
-                    let cx = cx0 + cur + cst.mar_l
+                    const cx = cx0 + cur + cst.mar_l
                     layout_node(doc, styles, boxes, cid, cx, cy, main_sz, ch, vw, vh)
                     cur = cur + main_sz + cst.mar_l + cst.mar_r + step_gap
                 }
                 fi = fi + 1
             }
         } else if eq(st.display, "grid") && st.grid_cols > 0 {
-            let cols = st.grid_cols
-            let col_w = (inner_w - st.gap * to_f64(cols - 1)) / to_f64(cols)
-            let rows = (nf + cols - 1) / cols
+            const cols = st.grid_cols
+            const col_w = (inner_w - st.gap * to_f64(cols - 1)) / to_f64(cols)
+            const rows = (nf + cols - 1) / cols
             let row_h = if rows > 0 && st.has_height {
                 (inner_h - st.gap * to_f64(rows - 1)) / to_f64(rows)
             } else { 0.0 }
-            let mut fi: i64 = 0
+            let fi: i64 = 0
             while fi < nf {
-                let cid = flow.get(fi)
-                let col = fi % cols
-                let row = fi / cols
-                let gx = cx0 + to_f64(col) * (col_w + st.gap)
-                let ch = if row_h > 0.0 { row_h } else { estimate_intrinsic_h(doc, styles, cid, col_w) }
-                let gy = cy0 + to_f64(row) * (ch + st.gap)
+                const cid = flow.get(fi)
+                const col = fi % cols
+                const row = fi / cols
+                const gx = cx0 + to_f64(col) * (col_w + st.gap)
+                const ch = if row_h > 0.0 { row_h } else { estimate_intrinsic_h(doc, styles, cid, col_w) }
+                const gy = cy0 + to_f64(row) * (ch + st.gap)
                 layout_node(doc, styles, boxes, cid, gx, gy, col_w, ch, vw, vh)
                 fi = fi + 1
             }
         } else {
             // Standard block + horizontal inline/inline-block flow (also lays out mixed `#text` + `<span>` runs in order)
-            let nowrap = eq(st.white_space, "nowrap") || eq(st.white_space, "pre")
-            let items = List<i64>.new()
-            let mut cc = nd.first_child
+            const nowrap = eq(st.white_space, "nowrap") || eq(st.white_space, "pre")
+            const items = List<i64>.new()
+            let cc = nd.first_child
             while cc >= 0 {
-                let cn = doc.nodes.get(cc)
+                const cn = doc.nodes.get(cc)
                 if cn.is_text {
                     if !nd.has_text_js && !is_empty(cn.text) { items.push(cc) }
                 } else {
-                    let cst = styles.get(cc)
+                    const cst = styles.get(cc)
                     if !eq(cst.display, "none") && !eq(cst.position, "absolute") && !eq(cst.position, "fixed") {
                         items.push(cc)
                     }
                 }
                 cc = cn.next_sibling
             }
-            let nitems = items.len()
-            let mut cy = cy0
-            let mut idx: i64 = 0
+            const nitems = items.len()
+            let cy = cy0
+            let idx: i64 = 0
             while idx < nitems {
-                let cid = items.get(idx)
-                let cn = doc.nodes.get(cid)
-                let is_inl = cn.is_text || is_inline_disp(styles.get(cid).display)
+                const cid = items.get(idx)
+                const cn = doc.nodes.get(cid)
+                const is_inl = cn.is_text || is_inline_disp(styles.get(cid).display)
                 if !is_inl {
-                    let cst = styles.get(cid)
-                    let max_cw = f_max(0.0, inner_w - cst.mar_l - cst.mar_r)
-                    let cw = if cst.has_width { cst.width } else { max_cw }
-                    let ch = estimate_intrinsic_h(doc, styles, cid, cw)
-                    let cx = cx0 + cst.mar_l
+                    const cst = styles.get(cid)
+                    const max_cw = f_max(0.0, inner_w - cst.mar_l - cst.mar_r)
+                    const cw = if cst.has_width { cst.width } else { max_cw }
+                    const ch = estimate_intrinsic_h(doc, styles, cid, cw)
+                    const cx = cx0 + cst.mar_l
                     cy = cy + cst.mar_t
                     layout_node(doc, styles, boxes, cid, cx, cy, cw, ch, vw, vh)
                     cy = cy + ch + cst.mar_b
                     idx = idx + 1
                 } else {
                     // Collect a single horizontal inline line run (wrapping if !nowrap)
-                    let run_ids = List<i64>.new()
-                    let run_ws = List<f64>.new()
-                    let run_hs = List<f64>.new()
-                    let mut run_w = 0.0
-                    let mut run_h = 0.0
-                    let mut forced_nl = false
+                    const run_ids = List<i64>.new()
+                    const run_ws = List<f64>.new()
+                    const run_hs = List<f64>.new()
+                    let run_w = 0.0
+                    let run_h = 0.0
+                    let forced_nl = false
                     while idx < nitems {
-                        let rid = items.get(idx)
-                        let rn = doc.nodes.get(rid)
+                        const rid = items.get(idx)
+                        const rn = doc.nodes.get(rid)
                         if !rn.is_text && !is_inline_disp(styles.get(rid).display) { break }
                         if rn.is_text && eq(st.white_space, "pre") && contains(rn.text, "\n") {
-                            let lcnt = split_count(rn.text, "\n")
+                            const lcnt = split_count(rn.text, "\n")
                             if run_ids.len() == 0 {
                                 if !is_empty(trim(rn.text)) {
-                                    let iw_pre = measure_inline_str(split(rn.text, "\n", 0), st)
-                                    let ih_pre = st.font_size * st.line_height * to_f64(lcnt)
+                                    const iw_pre = measure_inline_str(split(rn.text, "\n", 0), st)
+                                    const ih_pre = st.font_size * st.line_height * to_f64(lcnt)
                                     run_ids.push(rid)
                                     run_ws.push(iw_pre)
                                     run_hs.push(ih_pre)
@@ -448,19 +448,19 @@ fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox
                                 break
                             }
                         }
-                        let mut iw = 0.0
-                        let mut ih = 0.0
-                        let mut ml = 0.0
-                        let mut mr = 0.0
-                        let mut mt = 0.0
-                        let mut mb = 0.0
+                        let iw = 0.0
+                        let ih = 0.0
+                        let ml = 0.0
+                        let mr = 0.0
+                        let mt = 0.0
+                        let mb = 0.0
                         if rn.is_text {
                             iw = measure_inline_str(rn.text, st)
                             ih = st.font_size * st.line_height
                         } else {
-                            let rst = styles.get(rid)
+                            const rst = styles.get(rid)
                             ml = rst.mar_l; mr = rst.mar_r; mt = rst.mar_t; mb = rst.mar_b
-                            let max_iw = f_max(0.0, inner_w - ml - mr)
+                            const max_iw = f_max(0.0, inner_w - ml - mr)
                             iw = if rst.has_width { rst.width } else { estimate_intrinsic_w(doc, styles, rid, max_iw) }
                             ih = estimate_intrinsic_h(doc, styles, rid, iw)
                         }
@@ -469,26 +469,26 @@ fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox
                         run_ws.push(iw)
                         run_hs.push(ih)
                         run_w = run_w + iw + ml + mr
-                        let th = ih + mt + mb
+                        const th = ih + mt + mb
                         if th > run_h { run_h = th }
                         idx = idx + 1
                     }
-                    let _fnl = forced_nl
-                    let align_off = if st.text_align == 1 { f_max(0.0, (inner_w - run_w) * 0.5) }
+                    const _fnl = forced_nl
+                    const align_off = if st.text_align == 1 { f_max(0.0, (inner_w - run_w) * 0.5) }
                         else if st.text_align == 2 { f_max(0.0, inner_w - run_w) }
                         else { 0.0 }
-                    let mut cur_x = cx0 + align_off
-                    let mut rk: i64 = 0
+                    let cur_x = cx0 + align_off
+                    let rk: i64 = 0
                     while rk < run_ids.len() {
-                        let rid = run_ids.get(rk)
+                        const rid = run_ids.get(rk)
                         let iw = run_ws.get(rk)
                         let ih = run_hs.get(rk)
-                        let rn = doc.nodes.get(rid)
+                        const rn = doc.nodes.get(rid)
                         if rn.is_text {
                             boxes.set(rid, LayoutBox { x: cur_x, y: cy, w: iw, h: ih, visible: !st.visibility_hidden })
                             cur_x = cur_x + iw
                         } else {
-                            let rst = styles.get(rid)
+                            const rst = styles.get(rid)
                             layout_node(doc, styles, boxes, rid, cur_x + rst.mar_l, cy + rst.mar_t, iw, ih, vw, vh)
                             cur_x = cur_x + iw + rst.mar_l + rst.mar_r
                         }
@@ -501,18 +501,18 @@ fn layout_node(doc: Document, styles: List<ComputedStyle>, boxes: List<LayoutBox
     }
 
     // Layout absolute/fixed children relative to this element's padding box
-    let na = abs_kids.len()
-    let mut ai: i64 = 0
+    const na = abs_kids.len()
+    let ai: i64 = 0
     while ai < na {
         layout_node(doc, styles, boxes, abs_kids.get(ai), x, y, w, h, vw, vh)
         ai = ai + 1
     }
 }
 
-export fn compute_layout(doc: Document, styles: List<ComputedStyle>, vw: f64, vh: f64) -> List<LayoutBox> needs { Stdio } {
-    let n = doc.nodes.len()
-    let boxes = List<LayoutBox>.new()
-    let mut i: i64 = 0
+export function compute_layout(doc: Document, styles: List<ComputedStyle>, vw: f64, vh: f64): List<LayoutBox> needs { Stdio } {
+    const n = doc.nodes.len()
+    const boxes = List<LayoutBox>.new()
+    let i: i64 = 0
     while i < n {
         boxes.push(empty_box())
         i = i + 1

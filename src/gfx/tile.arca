@@ -13,12 +13,12 @@ export struct FrameCache {
     tile_hashes: List<i64>
 }
 
-export fn cache_new(width: i64, height: i64) -> FrameCache {
-    let tw = (width + 127) / 128
-    let th = (height + 63) / 64
-    let hashes = List<i64>.new()
-    let total = tw * th
-    let mut i: i64 = 0
+export function cache_new(width: i64, height: i64): FrameCache {
+    const tw = (width + 127) / 128
+    const th = (height + 63) / 64
+    const hashes = List<i64>.new()
+    const total = tw * th
+    let i: i64 = 0
     while i < total {
         hashes.push(0)
         i = i + 1
@@ -34,12 +34,12 @@ export fn cache_new(width: i64, height: i64) -> FrameCache {
     }
 }
 
-export fn cache_can_reuse(fc: FrameCache, s: Scene) -> bool {
+export function cache_can_reuse(fc: FrameCache, s: Scene): bool {
     if !fc.has_prev { return false }
     return scene_hash(s) == fc.last_scene_hash
 }
 
-export fn cache_record_drawn(fc: FrameCache, s: Scene) -> FrameCache {
+export function cache_record_drawn(fc: FrameCache, s: Scene): FrameCache {
     return FrameCache {
         last_scene_hash: scene_hash(s),
         has_prev: true,
@@ -51,7 +51,7 @@ export fn cache_record_drawn(fc: FrameCache, s: Scene) -> FrameCache {
     }
 }
 
-export fn cache_record_reused(fc: FrameCache) -> FrameCache {
+export function cache_record_reused(fc: FrameCache): FrameCache {
     return FrameCache {
         last_scene_hash: fc.last_scene_hash,
         has_prev: true,

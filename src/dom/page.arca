@@ -33,60 +33,60 @@ export struct Page {
     duration: f64
 }
 
-fn hash_mix(h: i64, v: i64) -> i64 {
+function hash_mix(h: i64, v: i64): i64 {
     return (h ^ v) * 1099511628211
 }
 
 /// Full-content FNV-1a string hash (hashes EVERY character so even a 1-byte CSS edit invalidates cache!).
-fn hash_full_str(h0: i64, s: string) -> i64 {
-    let n = len(s)
-    let mut h = hash_mix(h0, n)
-    let alphabet = " \n\t\r!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
-    let mut i: i64 = 0
+function hash_full_str(h0: i64, s: string): i64 {
+    const n = len(s)
+    let h = hash_mix(h0, n)
+    const alphabet = " \n\t\r!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    let i: i64 = 0
     while i < n {
-        let ch = sub(s, i, i + 1)
-        let idx = find(alphabet, ch)
+        const ch = sub(s, i, i + 1)
+        const idx = find(alphabet, ch)
         h = hash_mix(h, idx + 31)
         i = i + 1
     }
     return h
 }
 
-fn hash_asset_stat(h0: i64, path: string) -> i64 needs { Fs } {
-    let sz = file_size(path)
-    let mt = file_mtime_ms(path)
-    let mut h = hash_mix(h0, sz)
+function hash_asset_stat(h0: i64, path: string): i64 needs { Fs } {
+    const sz = file_size(path)
+    const mt = file_mtime_ms(path)
+    let h = hash_mix(h0, sz)
     h = hash_mix(h, mt)
     return h
 }
 
-export fn resolve_html_path(input_path: string) -> string {
-    let lp = lower(input_path)
+export function resolve_html_path(input_path: string): string {
+    const lp = lower(input_path)
     if ends_with(lp, ".html") || ends_with(lp, ".htm") || ends_with(lp, ".svg") || ends_with(lp, ".json") {
         return input_path
     }
     return input_path + "/index.html"
 }
 
-export fn dirname_of(path: string) -> string {
-    let sl = rfind(path, "/")
+export function dirname_of(path: string): string {
+    const sl = rfind(path, "/")
     if sl <= 0 { return "." }
     return sub(path, 0, sl)
 }
 
-fn resolve_asset(base_dir: string, rel: string) -> string {
+function resolve_asset(base_dir: string, rel: string): string {
     if starts_with(rel, "/") || is_empty(base_dir) { return rel }
-    let clean = if starts_with(rel, "./") { slice(rel, 2) } else { rel }
+    const clean = if starts_with(rel, "./") { slice(rel, 2) } else { rel }
     return base_dir + "/" + clean
 }
 
 /// Open an HTML, standalone SVG (FFrames), or Lottie JSON composition.
-export fn page_open_ex(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string, quiet_js: bool) -> Page needs { Fs, Stdio } {
-    let html_path = resolve_html_path(input_path)
-    let base_dir = dirname_of(html_path)
-    let raw_src = read_text(html_path)
-    let lp = lower(html_path)
-    let html = if ends_with(lp, ".svg") {
+export function page_open_ex(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string, quiet_js: bool): Page needs { Fs, Stdio } {
+    const html_path = resolve_html_path(input_path)
+    const base_dir = dirname_of(html_path)
+    const raw_src = read_text(html_path)
+    const lp = lower(html_path)
+    const html = if ends_with(lp, ".svg") {
         // Standalone FFrames / SVG2 entry: wrap into deterministic 100% viewport HTML host
         "<!doctype html><html><head><style>*{margin:0;padding:0}html,body{width:100%;height:100%;overflow:hidden;background:transparent}svg{display:block;width:100%;height:100%}</style></head><body>"
         + "<div data-composition-id=\"svg\" data-width=\"1920\" data-height=\"1080\" data-fps=\"30\" data-duration=\"5\" style=\"width:100%;height:100%\">"
@@ -100,21 +100,21 @@ export fn page_open_ex(input_path: string, width_override: i64, height_override:
     } else {
         raw_src
     }
-    let mut src_hash: i64 = 1469598103934665603
+    let src_hash: i64 = 1469598103934665603
     src_hash = hash_full_str(src_hash, raw_src)
     src_hash = hash_full_str(src_hash, vars_json)
-    let mut doc = parse_html(html, base_dir)
-    let captions = load_doc_captions(doc)
+    const doc = parse_html(html, base_dir)
+    const captions = load_doc_captions(doc)
 
     // Load linked external stylesheets
-    let mut all_css = doc.css_raw
-    let nlinks = doc.css_links.len()
-    let mut li: i64 = 0
+    let all_css = doc.css_raw
+    const nlinks = doc.css_links.len()
+    let li: i64 = 0
     while li < nlinks {
-        let href = doc.css_links.get(li)
+        const href = doc.css_links.get(li)
         if !starts_with(href, "http://") && !starts_with(href, "https://") {
-            let css_path = resolve_asset(base_dir, href)
-            let css_text = read_text(css_path)
+            const css_path = resolve_asset(base_dir, href)
+            const css_text = read_text(css_path)
             if !is_empty(css_text) {
                 src_hash = hash_full_str(src_hash, css_text)
                 all_css = all_css + "\n" + css_text
@@ -122,15 +122,15 @@ export fn page_open_ex(input_path: string, width_override: i64, height_override:
         }
         li = li + 1
     }
-    let sheet = parse_css(all_css)
+    const sheet = parse_css(all_css)
 
     // Register @font-face fonts
-    let nff = sheet.font_faces.len()
-    let mut fi: i64 = 0
+    const nff = sheet.font_faces.len()
+    let fi: i64 = 0
     while fi < nff {
-        let ff = sheet.font_faces.get(fi)
+        const ff = sheet.font_faces.get(fi)
         if !starts_with(ff.src_url, "http://") && !starts_with(ff.src_url, "https://") {
-            let fpath = resolve_asset(base_dir, ff.src_url)
+            const fpath = resolve_asset(base_dir, ff.src_url)
             src_hash = hash_asset_stat(src_hash, fpath)
             font_register(fpath, ff.family, ff.weight)
         }
@@ -138,50 +138,50 @@ export fn page_open_ex(input_path: string, width_override: i64, height_override:
     }
 
     // Preload local <img> textures and hash external <script>/<audio> asset stats
-    let nn = doc.nodes.len()
-    let mut ni: i64 = 0
+    const nn = doc.nodes.len()
+    let ni: i64 = 0
     while ni < nn {
-        let mut nd = doc.nodes.get(ni)
+        const nd = doc.nodes.get(ni)
         if eq(nd.tag, "img") && !is_empty(nd.src) && !starts_with(nd.src, "http://") && !starts_with(nd.src, "https://") {
-            let ipath = resolve_asset(base_dir, nd.src)
+            const ipath = resolve_asset(base_dir, nd.src)
             src_hash = hash_asset_stat(src_hash, ipath)
-            let ih = load_image(ipath)
+            const ih = load_image(ipath)
             if ih > 0 {
                 nd.img_handle = ih
                 doc.nodes.set(ni, nd)
             }
         } else if eq(nd.tag, "audio") {
-            let asrc = get_attr(nd.attrs, "src")
+            const asrc = get_attr(nd.attrs, "src")
             if !is_empty(asrc) && !starts_with(asrc, "http://") && !starts_with(asrc, "https://") {
                 src_hash = hash_asset_stat(src_hash, resolve_asset(base_dir, asrc))
             }
         }
         ni = ni + 1
     }
-    let nsc = doc.scripts.len()
-    let mut si: i64 = 0
+    const nsc = doc.scripts.len()
+    let si: i64 = 0
     while si < nsc {
-        let sc = doc.scripts.get(si)
+        const sc = doc.scripts.get(si)
         if !is_empty(sc.src) && !starts_with(sc.src, "http://") && !starts_with(sc.src, "https://") {
             src_hash = hash_asset_stat(src_hash, resolve_asset(base_dir, sc.src))
         }
         si = si + 1
     }
 
-    let w = if width_override > 0 { width_override } else { doc.width }
+    const w = if width_override > 0 { width_override } else { doc.width }
     let h = if height_override > 0 { height_override } else { doc.height }
-    let fps = if fps_override > 0 { fps_override } else { doc.fps }
+    const fps = if fps_override > 0 { fps_override } else { doc.fps }
     doc.width = w
     doc.height = h
     doc.fps = fps
 
     // Precompute base static CSS cascade once per page load
-    let base_styles = compute_base_styles(doc, sheet, to_f64(w), to_f64(h))
+    const base_styles = compute_base_styles(doc, sheet, to_f64(w), to_f64(h))
 
     // Boot JS engine only if the page actually has scripts (fast zero-JS path for pure HTML/CSS!)
-    let has_scripts = doc.scripts.len() > 0
-    let js_errors = List<string>.new()
-    let vm = if has_scripts { js_boot(doc, vars_json, js_errors, quiet_js) } else { JsVm { handle: 0 } }
+    const has_scripts = doc.scripts.len() > 0
+    const js_errors = List<string>.new()
+    const vm = if has_scripts { js_boot(doc, vars_json, js_errors, quiet_js) } else { JsVm { handle: 0 } }
     if has_scripts {
         sync_base_styles(doc, sheet, base_styles, to_f64(w), to_f64(h))
     }
@@ -204,14 +204,14 @@ export fn page_open_ex(input_path: string, width_override: i64, height_override:
     }
 }
 
-export fn page_open(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string) -> Page needs { Fs, Stdio } {
+export function page_open(input_path: string, width_override: i64, height_override: i64, fps_override: i64, vars_json: string): Page needs { Fs, Stdio } {
     return page_open_ex(input_path, width_override, height_override, fps_override, vars_json, false)
 }
 
 /// Seek JS to `time_sec` and sync dynamic DOM/base_styles without building a full paint Scene.
-export fn page_seek_js(p: Page, time_sec: f64) needs { Fs, Stdio } {
+export function page_seek_js(p: Page, time_sec: f64) needs { Fs, Stdio } {
     if p.has_scripts {
-        let restyle = js_seek_and_apply(p.vm, p.doc, time_sec, p.js_errors, p.quiet_js)
+        const restyle = js_seek_and_apply(p.vm, p.doc, time_sec, p.js_errors, p.quiet_js)
         if restyle || p.doc.nodes.len() > p.base_styles.len() {
             sync_base_styles(p.doc, p.sheet, p.base_styles, to_f64(p.width), to_f64(p.height))
         }
@@ -219,13 +219,13 @@ export fn page_seek_js(p: Page, time_sec: f64) needs { Fs, Stdio } {
 }
 
 /// Seek the page to `time_sec` and build its complete `Scene` display list.
-export fn page_scene_at(p: Page, time_sec: f64) -> Scene needs { Fs, Process, Stdio } {
+export function page_scene_at(p: Page, time_sec: f64): Scene needs { Fs, Process, Stdio } {
     page_seek_js(p, time_sec)
-    let vw = to_f64(p.width)
-    let vh = to_f64(p.height)
-    let styles = compute_frame_styles(p.doc, p.sheet, p.base_styles, time_sec, vw, vh)
-    let boxes = compute_layout(p.doc, styles, vw, vh)
-    let mut sc = paint_document(p.doc, styles, boxes, p.width, p.height, time_sec)
+    const vw = to_f64(p.width)
+    const vh = to_f64(p.height)
+    const styles = compute_frame_styles(p.doc, p.sheet, p.base_styles, time_sec, vw, vh)
+    const boxes = compute_layout(p.doc, styles, vw, vh)
+    const sc = paint_document(p.doc, styles, boxes, p.width, p.height, time_sec)
     if p.alpha_bg { sc.bg_rgba = 0 }
     if p.captions.len() > 0 {
         paint_captions(sc, p.captions, time_sec, p.width, p.height)
@@ -233,12 +233,12 @@ export fn page_scene_at(p: Page, time_sec: f64) -> Scene needs { Fs, Process, St
     return sc
 }
 
-export fn page_close(p: Page) needs { Stdio } {
+export function page_close(p: Page) needs { Stdio } {
     js_close(p.vm)
-    let nn = p.doc.nodes.len()
-    let mut i: i64 = 0
+    const nn = p.doc.nodes.len()
+    let i: i64 = 0
     while i < nn {
-        let nd = p.doc.nodes.get(i)
+        const nd = p.doc.nodes.get(i)
         if nd.img_handle > 0 {
             destroy(nd.img_handle)
         }

@@ -22,26 +22,26 @@ export struct AudioTrack {
 }
 
 /// Discover `<audio>` (and unmuted `<video>`) tracks in a composition, including procedural `sfx:<preset>` sources.
-export fn discover_audio_tracks(doc: Document) -> List<AudioTrack> {
-    let tracks = List<AudioTrack>.new()
-    let n = doc.nodes.len()
-    let mut i: i64 = 0
+export function discover_audio_tracks(doc: Document): List<AudioTrack> {
+    const tracks = List<AudioTrack>.new()
+    const n = doc.nodes.len()
+    let i: i64 = 0
     while i < n {
-        let nd = doc.nodes.get(i)
+        const nd = doc.nodes.get(i)
         if !nd.is_text && (eq(nd.tag, "audio") || eq(nd.tag, "video")) {
-            let muted = get_attr(nd.attrs, "muted")
-            let is_muted = eq(nd.tag, "video") && (contains(nd.attrs, "muted") && !eq(muted, "false"))
-            let src = get_attr(nd.attrs, "src")
+            const muted = get_attr(nd.attrs, "muted")
+            const is_muted = eq(nd.tag, "video") && (contains(nd.attrs, "muted") && !eq(muted, "false"))
+            const src = get_attr(nd.attrs, "src")
             if !is_muted && !is_empty(src) {
-                let st_a = get_attr(nd.attrs, "data-start")
-                let du_a = get_attr(nd.attrs, "data-duration")
-                let ts_a = get_attr(nd.attrs, "data-trim-start")
-                let te_a = get_attr(nd.attrs, "data-trim-end")
-                let fi_a = get_attr(nd.attrs, "data-fade-in")
-                let fo_a = get_attr(nd.attrs, "data-fade-out")
-                let vol_a = get_attr(nd.attrs, "data-volume")
-                let lp_a = get_attr(nd.attrs, "data-loop")
-                let fx_a = get_attr(nd.attrs, "data-fx")
+                const st_a = get_attr(nd.attrs, "data-start")
+                const du_a = get_attr(nd.attrs, "data-duration")
+                const ts_a = get_attr(nd.attrs, "data-trim-start")
+                const te_a = get_attr(nd.attrs, "data-trim-end")
+                const fi_a = get_attr(nd.attrs, "data-fade-in")
+                const fo_a = get_attr(nd.attrs, "data-fade-out")
+                const vol_a = get_attr(nd.attrs, "data-volume")
+                const lp_a = get_attr(nd.attrs, "data-loop")
+                const fx_a = get_attr(nd.attrs, "data-fx")
                 tracks.push(AudioTrack {
                     src: src,
                     start_sec: if !is_empty(st_a) { parse_f64(st_a) } else { 0.0 },
@@ -62,12 +62,12 @@ export fn discover_audio_tracks(doc: Document) -> List<AudioTrack> {
 }
 
 /// Write a pure-Arca 48kHz stereo 16-bit PCM RIFF WAV file (silent bed or sine tone cue).
-export fn write_wav_pcm(path: string, duration_sec: f64, tone_hz: f64, gain: f64) -> bool needs { Fs, Stdio } {
-    let sr: i64 = 48000
-    let ch: i64 = 2
-    let nsamples = to_i64(f_round(duration_sec * to_f64(sr)))
-    let data_bytes = nsamples * ch * 2
-    let buf = bin_create()
+export function write_wav_pcm(path: string, duration_sec: f64, tone_hz: f64, gain: f64): bool needs { Fs, Stdio } {
+    const sr: i64 = 48000
+    const ch: i64 = 2
+    const nsamples = to_i64(f_round(duration_sec * to_f64(sr)))
+    const data_bytes = nsamples * ch * 2
+    const buf = bin_create()
 
     // RIFF header
     bin_push_str(buf, "RIFF")
@@ -86,11 +86,11 @@ export fn write_wav_pcm(path: string, duration_sec: f64, tone_hz: f64, gain: f64
     bin_push_str(buf, "data")
     bin_push_u32_le(buf, data_bytes)
 
-    let amp = f_clamp(gain, 0.0, 1.0) * 32000.0
-    let two_pi = 6.283185307179586
-    let mut i: i64 = 0
+    const amp = f_clamp(gain, 0.0, 1.0) * 32000.0
+    const two_pi = 6.283185307179586
+    let i: i64 = 0
     while i < nsamples {
-        let s: i64 = if tone_hz > 0.0 && amp > 0.0 {
+        const s: i64 = if tone_hz > 0.0 && amp > 0.0 {
             to_i64(f_round(f_sin(two_pi * tone_hz * to_f64(i) / to_f64(sr)) * amp))
         } else {
             0
@@ -100,7 +100,7 @@ export fn write_wav_pcm(path: string, duration_sec: f64, tone_hz: f64, gain: f64
         i = i + 1
     }
 
-    let ok = bin_write_file(buf, path)
+    const ok = bin_write_file(buf, path)
     bin_destroy(buf)
     return ok
 }
