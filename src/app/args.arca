@@ -6,7 +6,7 @@ import {
 import { argc, argv, read_text, cpu_count } from "raster"
 
 export struct RenderOpts {
-    subcmd: string,      // render | piece | check | snapshot | doctor | cache | skills | sfx | version | help
+    subcmd: string,      // render | piece | check | snapshot | inspect | filmstrip | peaks | doctor | cache | skills | sfx | version | help
     sub_action: string,  // e.g. for `cache`: stats | clean; for `skills`: list | install; for `sfx`: list | gen
     input: string,
     output: string,
@@ -35,6 +35,10 @@ export struct RenderOpts {
     target_agent: string,
     sfx_preset: string,
     sfx_dur: f64,
+    strip_count: i64,
+    thumb_w: i64,
+    out_dir: string,
+    buckets: i64,
     piece_start: i64,
     piece_end: i64
 }
@@ -71,13 +75,18 @@ export function parse_args(): RenderOpts needs { Fs, Process, Stdio } {
         target_agent: "all",
         sfx_preset: "",
         sfx_dur: 1.0,
+        strip_count: 16,
+        thumb_w: 160,
+        out_dir: "",
+        buckets: 48,
         piece_start: 0,
         piece_end: 0
     }
 
     let i: i64 = 2
     if !eq(o.subcmd, "render") && !eq(o.subcmd, "piece") && !eq(o.subcmd, "check")
-        && !eq(o.subcmd, "snapshot") && !eq(o.subcmd, "doctor") && !eq(o.subcmd, "cache")
+        && !eq(o.subcmd, "snapshot") && !eq(o.subcmd, "inspect") && !eq(o.subcmd, "filmstrip") && !eq(o.subcmd, "peaks")
+        && !eq(o.subcmd, "doctor") && !eq(o.subcmd, "cache")
         && !eq(o.subcmd, "skills") && !eq(o.subcmd, "sfx")
         && !eq(o.subcmd, "--version") && !eq(o.subcmd, "-v") && !eq(o.subcmd, "version")
         && !eq(o.subcmd, "--help") && !eq(o.subcmd, "-h") && !eq(o.subcmd, "help") {
@@ -141,6 +150,14 @@ export function parse_args(): RenderOpts needs { Fs, Process, Stdio } {
             o.target_agent = lower(argv(i + 1)); i = i + 2
         } else if (eq(a, "--duration") || eq(a, "-d")) && i + 1 < n {
             o.sfx_dur = parse_f64(argv(i + 1)); i = i + 2
+        } else if eq(a, "--count") && i + 1 < n {
+            o.strip_count = to_i64(parse_f64(argv(i + 1))); i = i + 2
+        } else if eq(a, "--width") && i + 1 < n {
+            o.thumb_w = to_i64(parse_f64(argv(i + 1))); i = i + 2
+        } else if eq(a, "--out-dir") && i + 1 < n {
+            o.out_dir = argv(i + 1); i = i + 2
+        } else if eq(a, "--buckets") && i + 1 < n {
+            o.buckets = to_i64(parse_f64(argv(i + 1))); i = i + 2
         } else if eq(a, "--alpha") || eq(a, "--transparent") {
             o.alpha = true; i = i + 1
         } else if eq(a, "--piece-start") && i + 1 < n {

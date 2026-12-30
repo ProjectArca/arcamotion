@@ -7,7 +7,7 @@ import {
 import { jsc_create, jsc_eval, jsc_destroy, jsc_backend_info } from "jsc"
 import { eq, is_empty, to_string, ends_with } from "std/string"
 import { parse_args } from "@/app/args"
-import { run_render, run_piece, run_check, run_snapshot } from "@/app/rota"
+import { run_render, run_piece, run_check, run_snapshot, run_inspect, run_filmstrip, run_peaks } from "@/app/rota"
 import { run_skills } from "@/app/skills"
 import { dirname_of } from "@/dom/page"
 
@@ -21,6 +21,9 @@ function print_usage() needs { Stdio } {
     println("             [--variables JSON] [--variables-file path] [--batch jobs.jsonl] [--quiet] [--json]")
     println("  arcamotion check <page.html> [--json]")
     println("  arcamotion snapshot <page.html> [--at 0,1,2] [-o out.png]")
+    println("  arcamotion inspect <page.html> [--at sec] --json")
+    println("  arcamotion filmstrip <page.html> [--count 16] [--width 160] [--out-dir dir]")
+    println("  arcamotion peaks <audio|sfx:preset> [-d sec] [--buckets 48] [--json]")
     println("  arcamotion sfx <list|gen> [preset] [-d sec] [-o sfx.wav]")
     println("  arcamotion skills <list|install> [--agent all|claude|cursor|codex|antigravity|opencode|project]")
     println("  arcamotion cache <stats|clean> [dir or page.html]")
@@ -237,6 +240,17 @@ function main(): i64 needs { Fs, Process, Stdio, Clock } {
     if eq(o.subcmd, "snapshot") {
         if !ensure_raster_backend(o.raster_backend) { return 1 }
         return run_snapshot(o)
+    }
+    if eq(o.subcmd, "inspect") {
+        if !ensure_raster_backend(o.raster_backend) { return 1 }
+        return run_inspect(o)
+    }
+    if eq(o.subcmd, "filmstrip") {
+        if !ensure_raster_backend(o.raster_backend) { return 1 }
+        return run_filmstrip(o)
+    }
+    if eq(o.subcmd, "peaks") {
+        return run_peaks(o)
     }
     print_usage()
     return 0

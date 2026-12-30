@@ -5,10 +5,12 @@ import {
     is_empty, eq, trim, split, split_count, to_string, ends_with, starts_with, slice, find, sub
 } from "std/string"
 import {
-    create, destroy, save_png, pipe_open, pipe_write_rgba, pipe_write_yuv420, pipe_close,
+    create, destroy, blit, save_png, pipe_open, pipe_write_rgba, pipe_write_yuv420, pipe_close,
     spawn_worker, wait_worker, exec_status, self_exe, mkdir_p, read_text, write_text,
-    monotonic_ms, file_size, generate_sfx
+    monotonic_ms, file_size, generate_sfx, audio_peaks
 } from "raster"
+import { replace } from "std/string"
+import { node_direct_text } from "@/dom/html"
 import { RenderOpts } from "@/app/args"
 import { build_ffmpeg_pipe_cmd } from "@/app/codec"
 import { chunk_cache_key, shelf_dir, shelf_has } from "@/app/shelf"
@@ -457,6 +459,186 @@ export function run_snapshot(o: RenderOpts): i64 needs { Fs, Process, Stdio, Clo
     if !o.quiet {
         const dt = monotonic_ms() - t0
         println("Wrote " + to_string(cnt) + " snapshot(s) in " + to_string(dt) + " ms")
+    }
+    return 0
+}
+
+function json_esc(s: string): string {
+    let r = replace(s, "\\", "\\\\")
+    r = replace(r, "\"", "\\\"")
+    r = replace(r, "\n", " ")
+    r = replace(r, "\r", "")
+    r = replace(r, "\t", " ")
+    return r
+}
+
+/// `arcamotion inspect <page.html> [--at sec] --json` — metadata, audio tracks & DOM bounding boxes.
+export function run_inspect(o: RenderOpts): i64 needs { Fs, Process, Stdio, Clock } {
+    if is_empty(o.input) {
+        println("error: missing input HTML file or folder.")
+        return 1
+    }
+    const html_check = resolve_html_path(o.input)
+    if file_size(html_check) < 0 {
+        println("error: composition not found: " + html_check)
+        return 1
+    }
+    const p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, true)
+    const t = o.start_sec
+    page_seek_js(p, t)
+    const vw = to_f64(p.width)
+    const vh = to_f64(p.height)
+    const styles = compute_frame_styles(p.doc, p.sheet, p.base_styles, t, vw, vh)
+    const boxes = compute_layout(p.doc, styles, vw, vh)
+    const tracks = discover_audio_tracks(p.doc)
+    const tmp_sfx = "/tmp/arcamotion-sfx"
+    mkdir_p(tmp_sfx)
+
+    let out = "{\"width\":" + to_string(p.width)
+        + ",\"height\":" + to_string(p.height)
+        + ",\"fps\":" + to_string(p.fps)
+        + ",\"duration\":" + f64_to_str(p.duration)
+        + ",\"time\":" + f64_to_str(t)
+        + ",\"audioTracks\":["
+
+    let ti: i64 = 0
+    while ti < tracks.len() {
+        const tr = tracks.get(ti)
+        let wav = if starts_with(tr.src, "/") { tr.src } else { p.doc.base_dir + "/" + tr.src }
+        if starts_with(tr.src, "sfx:") {
+            const preset = slice(tr.src, 4)
+            wav = tmp_sfx + "/sfx_" + preset + "_" + to_string(ti) + ".wav"
+            const dur = if tr.duration_sec > 0.05 { tr.duration_sec } else { 0.8 }
+            const _ok = generate_sfx(preset, dur, tr.fx, wav)
+        }
+        if ti > 0 { out = out + "," }
+        out = out + "{\"src\":\"" + json_esc(tr.src)
+            + "\",\"startSec\":" + f64_to_str(tr.start_sec)
+            + ",\"durationSec\":" + f64_to_str(tr.duration_sec)
+            + ",\"volume\":" + f64_to_str(tr.volume)
+            + ",\"fx\":\"" + json_esc(tr.fx)
+            + "\",\"wavPath\":\"" + json_esc(wav) + "\"}"
+        ti = ti + 1
+    }
+
+    out = out + "],\"elements\":["
+    let emitted: i64 = 0
+    let ni: i64 = 0
+    const nmax = p.doc.nodes.len()
+    while ni < nmax && emitted < 80 {
+        const nd = p.doc.nodes.get(ni)
+        const bx = boxes.get(ni)
+        if !nd.is_text && bx.visible && bx.w >= 8.0 && bx.h >= 8.0
+            && !eq(nd.tag, "html") && !eq(nd.tag, "body") && !eq(nd.tag, "head") && !eq(nd.tag, "style") && !eq(nd.tag, "script") {
+            const sel = if !is_empty(nd.dom_id) {
+                "#" + nd.dom_id
+            } else if !is_empty(nd.classes) {
+                nd.tag + "." + split(trim(nd.classes), " ", 0)
+            } else {
+                nd.tag
+            }
+            const txt = if nd.has_text_js { nd.text_js } else { node_direct_text(p.doc, ni) }
+            const nx = bx.x / (if vw > 1.0 { vw } else { 1.0 })
+            const ny = bx.y / (if vh > 1.0 { vh } else { 1.0 })
+            const nw = bx.w / (if vw > 1.0 { vw } else { 1.0 })
+            const nh = bx.h / (if vh > 1.0 { vh } else { 1.0 })
+            const st = styles.get(ni)
+            if emitted > 0 { out = out + "," }
+            out = out + "{\"id\":" + to_string(ni)
+                + ",\"selector\":\"" + json_esc(sel)
+                + "\",\"tag\":\"" + json_esc(nd.tag)
+                + "\",\"text\":\"" + json_esc(trim(txt))
+                + "\",\"x\":" + f64_to_str(bx.x)
+                + ",\"y\":" + f64_to_str(bx.y)
+                + ",\"w\":" + f64_to_str(bx.w)
+                + ",\"h\":" + f64_to_str(bx.h)
+                + ",\"nx\":" + f64_to_str(nx)
+                + ",\"ny\":" + f64_to_str(ny)
+                + ",\"nw\":" + f64_to_str(nw)
+                + ",\"nh\":" + f64_to_str(nh)
+                + ",\"fontSize\":" + f64_to_str(st.font_size) + "}"
+            emitted = emitted + 1
+        }
+        ni = ni + 1
+    }
+    out = out + "]}"
+    println(out)
+    page_close(p)
+    return 0
+}
+
+/// `arcamotion filmstrip <page.html> --count 16 --width 160 --out-dir DIR [--json]`
+export function run_filmstrip(o: RenderOpts): i64 needs { Fs, Process, Stdio, Clock } {
+    if is_empty(o.input) {
+        println("error: missing input HTML file or folder.")
+        return 1
+    }
+    const html_check = resolve_html_path(o.input)
+    if file_size(html_check) < 0 {
+        println("error: composition not found: " + html_check)
+        return 1
+    }
+    const t0 = monotonic_ms()
+    const p = page_open_ex(o.input, o.width, o.height, o.fps, o.vars_json, true)
+    const count = if o.strip_count < 2 { 2 } else if o.strip_count > 240 { 240 } else { o.strip_count }
+    const tw = if o.thumb_w < 64 { 64 } else if o.thumb_w > 640 { 640 } else { o.thumb_w }
+    const th_raw = to_i64(f_round(to_f64(tw) * to_f64(p.height) / to_f64(if p.width > 0 { p.width } else { 1 })))
+    const th = if th_raw < 36 { 36 } else { th_raw }
+    const out_dir = if is_empty(o.out_dir) { "/tmp/arcamotion-filmstrip" } else { o.out_dir }
+    mkdir_p(out_dir)
+
+    const full_buf = create(p.width, p.height)
+    const thumb_buf = create(tw, th)
+    let json = "{\"width\":" + to_string(p.width)
+        + ",\"height\":" + to_string(p.height)
+        + ",\"thumbW\":" + to_string(tw)
+        + ",\"thumbH\":" + to_string(th)
+        + ",\"duration\":" + f64_to_str(p.duration)
+        + ",\"frames\":["
+
+    let i: i64 = 0
+    while i < count {
+        const frac = if count > 1 { to_f64(i) / to_f64(count - 1) } else { 0.0 }
+        const t = frac * p.duration
+        const sc = page_scene_at(p, t)
+        execute_scene(full_buf, sc)
+        blit(thumb_buf, full_buf, 0.0, 0.0, to_f64(tw), to_f64(th), 1.0, 0)
+        const idx_s = if i < 10 { "0" + to_string(i) } else { to_string(i) }
+        const dest = out_dir + "/frame_" + idx_s + ".png"
+        save_png(thumb_buf, dest)
+        if i > 0 { json = json + "," }
+        json = json + "{\"index\":" + to_string(i) + ",\"time\":" + f64_to_str(t) + ",\"path\":\"" + json_esc(dest) + "\"}"
+        i = i + 1
+    }
+    json = json + "],\"elapsedMs\":" + to_string(monotonic_ms() - t0) + "}"
+    destroy(thumb_buf)
+    destroy(full_buf)
+    page_close(p)
+    println(json)
+    return 0
+}
+
+/// `arcamotion peaks <audio_or_sfx:preset> [--duration S] [--buckets N] [--json]`
+export function run_peaks(o: RenderOpts): i64 needs { Fs, Process, Stdio } {
+    if is_empty(o.input) {
+        println("error: missing audio path or sfx:<preset>.")
+        return 1
+    }
+    let wav = o.input
+    if starts_with(o.input, "sfx:") {
+        const preset = slice(o.input, 4)
+        const tmp_sfx = "/tmp/arcamotion-sfx"
+        mkdir_p(tmp_sfx)
+        wav = tmp_sfx + "/preview_" + preset + ".wav"
+        const dur = if o.sfx_dur > 0.05 { o.sfx_dur } else { 0.8 }
+        const _ok = generate_sfx(preset, dur, "", wav)
+    }
+    const nb = if o.buckets < 8 { 8 } else if o.buckets > 512 { 512 } else { o.buckets }
+    const csv = audio_peaks(wav, nb)
+    if o.as_json {
+        println("{\"path\":\"" + json_esc(wav) + "\",\"buckets\":" + to_string(nb) + ",\"peaks\":[" + csv + "]}")
+    } else {
+        println(csv)
     }
     return 0
 }
